@@ -77,6 +77,11 @@ function canChangeLocationScope() {
   }).catch(() => false)
 }
 
+function hasCoordinates(point) {
+  return point && Number.isFinite(point.latitude) && Math.abs(point.latitude) <= 90 &&
+    Number.isFinite(point.longitude) && Math.abs(point.longitude) <= 180
+}
+
 async function locate() {
   if (typeof wx.getLocation !== 'function') {
     throw new Error('当前微信环境未提供定位接口。可以输入附近地标继续抽店。')
@@ -89,20 +94,41 @@ async function locate() {
   } catch (error) {
     throw locationFailure(error)
   }
-  const { latitude, longitude } = point || {}
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-      Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+  if (!hasCoordinates(point)) {
     throw new Error('设备返回了无效的位置，可以重新定位或输入地标。')
   }
+  const { latitude, longitude } = point
   const center = { name: '当前位置', latitude, longitude }
   if (Number.isFinite(point.horizontalAccuracy)) center.horizontalAccuracy = point.horizontalAccuracy
   return center
 }
 
+function cleanText(value) {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function normalizePlace(row, field) {
+  if (!hasCoordinates(row)) return null
+  const id = cleanText(row.id)
+  const name = cleanText(row.name)
+  if (!id || !name) return null
+  const address = cleanText(row.address)
+  const place = { id, name, address, latitude: row.latitude, longitude: row.longitude }
+  if (field === 'landmarks') return place
+  const category = cleanText(row.category)
+  const distance = row.distance
+  if (!category || !address || !Number.isFinite(distance) || distance < 0 || distance > 800) return null
+  return { ...place, category, distance }
+}
+
 async function requestPlaces(path, data, field) {
   const body = await request(path, data)
-  if (!body || !Array.isArray(body[field])) throw new Error('本地服务返回的数据格式有误，请检查连接设置后重试。')
-  return body[field]
+  const rows = body && body[field]
+  if (Array.isArray(rows)) {
+    const places = rows.map(row => normalizePlace(row, field)).filter(Boolean)
+    if (!rows.length || places.length) return places
+  }
+  throw new Error('本地服务返回的数据格式有误，请检查连接设置后重试。')
 }
 
 async function checkConnection(address) {

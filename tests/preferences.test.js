@@ -6,6 +6,7 @@ const landmarks = [
   { id: 'west', name: '中央公园', address: '公园西门', latitude: 31.2, longitude: 121.4 },
   { id: 'east', name: '中央公园', address: '公园东门', latitude: 31.3, longitude: 121.5 }
 ]
+const meal = { id: 'meal', name: '餐馆', category: '中餐厅', address: '测试路5号', distance: 55, latitude: 31.3, longitude: 121.5 }
 
 function session(t) {
   const store = new Map()
@@ -28,7 +29,7 @@ function session(t) {
         options.success({ statusCode: 200, data: { landmarks } })
       } else {
         calls.nearby.push(options.data)
-        options.success({ statusCode: 200, data: { restaurants: [{ id: 'meal', name: '餐馆' }] } })
+        options.success({ statusCode: 200, data: { restaurants: [meal] } })
       }
     }
   }

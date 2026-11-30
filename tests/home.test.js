@@ -208,6 +208,67 @@ test('附近没有正餐时可改地标，手输入口不会请求设备位置',
   assert.equal(calls.locations.length, 0)
 })
 
+test('餐馆字段损坏时可重试，混合批次仅展示能打开地图的完整餐馆', async t => {
+  const valid = [{ ...restaurants[0], distance: 0 }, { ...restaurants[1], distance: 800 }]
+  const broken = [
+    { id: 'missing' }, ...[
+      { id: ' ' }, { name: '' }, { address: ' ' }, { category: null },
+      { latitude: 91 }, { longitude: '121.48' }, { distance: '10' }, { distance: -1 }, { distance: 801 }
+    ].map((bad, i) => ({ ...restaurants[2], id: 'bad-' + i, ...bad }))
+  ]
+  let rows = broken
+  const { page, calls } = openPage(t, { request: options => options.success(response({ restaurants: rows })) })
+  switchToReal(page)
+  await page.draw()
+  assert.equal(page.data.stage, 'error')
+  assert.match(page.data.errorMessage, /数据格式.*重试/)
+  page.openMap()
+  assert.equal(calls.maps.length, 0)
+  rows = [...broken, ...valid]
+  await page.retry()
+  assert.equal(page.data.total, valid.length)
+  const viewed = []
+  for (let i = 0; i < valid.length; i++) {
+    const card = page.data.current
+    viewed.push(card.id)
+    await page.openMap()
+    checkMap(valid.find(place => place.id === card.id), calls.maps.at(-1))
+    page.next()
+  }
+  assert.deepEqual(viewed.sort(), valid.map(place => place.id).sort())
+  assert.equal(calls.requests.length, 2)
+  assert.equal(calls.locations.length, 1)
+  rows = []
+  await page.anotherRound()
+  assert.equal(page.data.stage, 'empty')
+})
+
+test('地标字段损坏可重试，真正无结果和有坐标无地址的候选均可正常处理', async t => {
+  const broken = [{ id: 'missing', name: '没有坐标' }, { ...landmarks[0], name: ' ' }, null]
+  const { address, ...withoutAddress } = landmarks[1]
+  let rows = broken
+  const { page, calls } = openPage(t, { request(options) {
+    options.success(response(options.url.endsWith('/api/landmarks') ? { landmarks: rows } : { restaurants }))
+  } })
+  switchToReal(page)
+  await browseLandmarks(page)
+  assert.deepEqual(page.data.candidates, [])
+  assert.equal(page.data.landmarkRequestFailed, true)
+  assert.match(page.data.landmarkMessage, /数据格式.*重试/)
+  rows = []
+  await page.searchLandmarks()
+  assert.equal(page.data.landmarkRequestFailed, false)
+  assert.match(page.data.landmarkMessage, /没找到/)
+  rows = [...broken, withoutAddress]
+  await page.searchLandmarks()
+  assert.deepEqual(page.data.candidates, [{ ...withoutAddress, address: '' }])
+  await page.chooseLandmark(item({ id: withoutAddress.id }))
+  assert.equal(page.data.stage, 'card')
+  assert.deepEqual(calls.requests.at(-1).data, { latitude: withoutAddress.latitude, longitude: withoutAddress.longitude })
+  assert.equal(calls.locations.length, 0)
+  assert.equal(calls.requests.length, 4)
+})
+
 test('断网或服务端拒绝后均能重试，真实模式保持同一中心并只显示后端门店', async t => {
   let attempts = 0
   const { page, calls } = openPage(t, {
