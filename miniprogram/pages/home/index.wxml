@@ -57,7 +57,7 @@
     <view class="action-area">
       <view class="card-actions">
         <button class="btn btn-primary" hover-class="pressed" bindtap="openMap">就吃这家</button>
-        <button class="btn btn-secondary" hover-class="pressed" bindtap="next">换一家</button>
+        <button class="btn btn-secondary" hover-class="pressed" bindtap="next">{{cardIndex === total ? '结束本轮' : '换一家'}}</button>
       </view>
       <view wx:if="{{mapError}}" class="inline-error">{{mapError}}</view>
       <view wx:else class="action-hint">{{mode === 'demo' ? '「就吃这家」查看示例位置' : '「就吃这家」查看地图位置'}}</view>
@@ -91,14 +91,17 @@
     <view class="tear-line" aria-hidden="true"></view>
     <view class="action-area">
       <button class="btn btn-primary" hover-class="pressed" bindtap="backToCard">返回餐馆卡片</button>
-      <button class="map-external" hover-class="pressed" bindtap="openWeChatMap">用微信地图查看</button>
+      <button class="text-action" hover-class="pressed" bindtap="openWeChatMap">用微信地图查看</button>
       <view wx:if="{{mapError}}" class="inline-error">{{mapError}}</view>
     </view>
   </view>
 
   <view wx:elif="{{stage === 'landmarks'}}" class="ticket reveal">
     <view class="form-main">
-      <button class="back-link" hover-class="pressed" bindtap="closeLandmarks">‹ 返回</button>
+      <view class="card-top">
+        <button class="back-link" hover-class="pressed" aria-label="返回上一页" bindtap="closeLandmarks">‹ 返回</button>
+        <button wx:if="{{mode === 'real'}}" class="back-link" hover-class="pressed" bindtap="useCurrentLocation">使用当前位置</button>
+      </view>
       <view class="state-title">输入附近地标</view>
       <view class="body-copy">{{mode === 'demo' ? '试试「上海市」的「人民广场」，从示例结果中选择位置。' : '选一个地铁站、商场或写字楼，从它附近 800 米内抽店。'}}</view>
       <view class="field">
@@ -152,17 +155,22 @@
         <view class="body-copy">{{errorMessage}}</view>
       </block>
     </view>
-    <block wx:if="{{stage === 'end' || stage === 'empty' || (stage === 'error' && retryLabel)}}">
+    <block wx:if="{{stage !== 'loading' || canResumeRound}}">
       <view class="tear-line" aria-hidden="true"></view>
       <view class="action-area">
         <button wx:if="{{stage === 'end'}}" class="btn btn-primary" hover-class="pressed" bindtap="anotherRound">再来一轮</button>
         <button wx:elif="{{stage === 'empty'}}" class="btn btn-primary" hover-class="pressed" bindtap="openLandmarks">换个地标</button>
-        <button wx:else class="btn btn-primary" hover-class="pressed" bindtap="retry">{{retryLabel}}</button>
+        <view wx:elif="{{stage === 'error' && locationFailed}}" class="card-actions">
+          <button class="btn btn-primary" hover-class="pressed" bindtap="openLandmarks">输入附近地标</button>
+          <button class="btn btn-secondary" hover-class="pressed" bindtap="retry">重新定位</button>
+        </view>
+        <button wx:elif="{{stage === 'error'}}" class="btn btn-primary" hover-class="pressed" bindtap="retry">{{retryLabel || '重新搜索'}}</button>
+        <button wx:if="{{canResumeRound && stage !== 'end'}}" class="text-action" hover-class="pressed" bindtap="resumeRound">回到刚才的店</button>
       </view>
     </block>
   </view>
 
-  <button wx:if="{{stage !== 'landmarks' && stage !== 'empty' && stage !== 'demoMap'}}" class="location-link" hover-class="row-pressed" bindtap="openLandmarks">
+  <button wx:if="{{stage !== 'landmarks' && stage !== 'empty' && stage !== 'demoMap' && !(stage === 'error' && locationFailed)}}" class="location-link" hover-class="row-pressed" bindtap="openLandmarks">
     <view class="location-symbol" aria-hidden="true"><view class="pin"></view></view>
     <view class="location-copy">
       <view class="location-title">输入附近地标</view>

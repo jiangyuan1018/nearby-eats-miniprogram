@@ -303,7 +303,7 @@ test('首页 WXML 中抽店、换店、查看位置及故障恢复的事件均�
   const { page } = openPage(t)
   const bindings = [...template.matchAll(/(?:bind|catch):?(?:tap|input|confirm)\s*=\s*["'](\w+)["']/g)].map(m => m[1])
   for (const handler of new Set(bindings)) assert.equal(typeof page[handler], 'function', handler)
-  for (const required of ['draw', 'next', 'openMap', 'openWeChatMap', 'backToCard', 'retry', 'openLandmarks', 'searchLandmarks', 'chooseLandmark', 'anotherRound', 'switchMode']) {
+  for (const required of ['draw', 'next', 'openMap', 'openWeChatMap', 'backToCard', 'retry', 'openLandmarks', 'searchLandmarks', 'chooseLandmark', 'anotherRound', 'switchMode', 'resumeRound', 'useCurrentLocation']) {
     assert.ok(bindings.includes(required), '页面应提供可操作的入口 ' + required)
   }
   for (const label of ['帮我抽一家', '换一家', '就吃这家', '输入附近地标', '直线距离']) assert.ok(template.includes(label), label)
@@ -363,4 +363,153 @@ test('真实 Page 经本地 HTTP 后端完成地标选择到打开地图，上�
   const seen = collectRound(page)
   assert.equal(seen.length, restaurants.length)
   assert.deepEqual(boundaries, ['region(上海,0)', 'nearby(31.19,121.4,800,0)'])
+})
+
+const newAreaMeals = restaurants.map(point => ({ ...point, id: 'new-' + point.id }))
+const nearbyCoords = place => ({ latitude: place.latitude, longitude: place.longitude })
+
+function snapshotCard(page) {
+  const { current, cardIndex, total, sourceLabel } = page.data
+  return { current, cardIndex, total, sourceLabel }
+}
+
+for (const result of ['空结果', '请求失败', '响应很慢']) {
+  test('更换地标遇到' + result + '可立即恢复原卡并继续本轮', async t => {
+    let deliver
+    const { page, calls } = openPage(t, {
+      request(options) {
+        if (options.url.endsWith('/api/landmarks')) return options.success(response({ landmarks }))
+        if (options.data.latitude === position.latitude) return options.success(response({ restaurants }))
+        if (result === '空结果') return options.success(response({ restaurants: [] }))
+        if (result === '请求失败') return options.fail({ errMsg: 'request:fail timeout' })
+        deliver = () => options.success(response({ restaurants: newAreaMeals }))
+      }
+    })
+    switchToReal(page)
+    await page.draw()
+    const firstId = page.data.current.id
+    page.next()
+    const original = snapshotCard(page)
+    await browseLandmarks(page)
+    const target = landmarks[1]
+    const pending = page.chooseLandmark(item({ id: target.id }))
+    if (result === '响应很慢') {
+      await Promise.resolve() // 让 wx.request 进入待处理状态
+      assert.equal(page.data.stage, 'loading')
+    } else {
+      await pending
+      assert.equal(page.data.stage, result === '空结果' ? 'empty' : 'error')
+    }
+    if (result === '请求失败') {
+      await page.retry()
+      assert.equal(page.data.stage, 'error')
+      assert.deepEqual(calls.requests.at(-1).data, nearbyCoords(target))
+      assert.equal(calls.locations.length, 1)
+    }
+    assert.equal(page.data.canResumeRound, true, '应提供回到原轮的入口')
+    const requestCount = calls.requests.length
+    page.resumeRound()
+    assert.equal(page.data.stage, 'card')
+    assert.deepEqual(snapshotCard(page), original)
+    if (deliver) {
+      deliver()
+      await pending
+      assert.deepEqual(snapshotCard(page), original)
+    }
+    page.next()
+    assert.equal(page.data.cardIndex, 3)
+    assert.equal(new Set([firstId, original.current.id, page.data.current.id]).size, 3)
+    assert.ok(restaurants.some(point => point.id === page.data.current.id))
+    page.next()
+    assert.equal(page.data.stage, 'end')
+    assert.equal(calls.requests.length, requestCount)
+    await page.anotherRound()
+    assert.deepEqual(calls.requests.at(-1).data, position, '再来一轮应沿用恢复的中心')
+  })
+}
+
+for (const followup of ['返回原卡', '手输地标']) {
+  test('地标页主动定位被拒后可以' + followup, async t => {
+    const { page, calls } = openPage(t, {
+      locate: options => options.fail({ errMsg: 'getLocation:fail auth deny' })
+    })
+    switchToReal(page)
+    await browseLandmarks(page)
+    await page.chooseLandmark(item({ id: landmarks[0].id }))
+    page.next()
+    const original = snapshotCard(page)
+    page.openLandmarks()
+    assert.equal(calls.locations.length, 0)
+    const requestCount = calls.requests.length
+    await page.useCurrentLocation()
+    assert.equal(calls.locations.length, 1)
+    assert.equal(page.data.locationFailed, true)
+    assert.equal(page.data.canResumeRound, true)
+    assert.equal(calls.requests.length, requestCount)
+    if (followup === '返回原卡') {
+      page.resumeRound()
+      assert.equal(page.data.stage, 'card')
+      assert.deepEqual(snapshotCard(page), original)
+      assert.equal(calls.requests.length, requestCount)
+    } else {
+      await browseLandmarks(page)
+      await page.chooseLandmark(item({ id: landmarks[1].id }))
+      assert.equal(page.data.stage, 'card')
+      assert.deepEqual(calls.requests.at(-1).data, nearbyCoords(landmarks[1]))
+      assert.equal(calls.locations.length, 1)
+    }
+  })
+}
+
+test('成功切换区域后，恢复只回到新一轮；切换模式会清除恢复入口', async t => {
+  const { page, calls } = openPage(t, {
+    request(options) {
+      if (options.url.endsWith('/api/landmarks')) return options.success(response({ landmarks }))
+      if (options.data.latitude === landmarks[1].latitude) return options.success(response({ restaurants: [] }))
+      const meals = options.data.latitude === position.latitude ? restaurants : newAreaMeals
+      options.success(response({ restaurants: meals }))
+    }
+  })
+  switchToReal(page)
+  await page.draw()
+  await browseLandmarks(page)
+  await page.chooseLandmark(item({ id: landmarks[0].id }))
+  assert.equal(page.data.stage, 'card')
+  assert.ok(newAreaMeals.some(point => point.id === page.data.current.id))
+  page.next()
+  const latest = snapshotCard(page)
+  const beforeReturning = calls.requests.length
+  page.openLandmarks()
+  page.closeLandmarks()
+  assert.equal(page.data.stage, 'card')
+  assert.deepEqual(snapshotCard(page), latest)
+  assert.equal(calls.requests.length, beforeReturning)
+  await browseLandmarks(page)
+  await page.chooseLandmark(item({ id: landmarks[1].id }))
+  assert.equal(page.data.stage, 'empty')
+  assert.equal(page.data.canResumeRound, true)
+  const requestCount = calls.requests.length
+  page.switchMode(item({ mode: 'demo' }))
+  assert.equal(page.data.stage, 'home')
+  assert.equal(page.data.canResumeRound, false)
+  page.resumeRound()
+  assert.equal(page.data.stage, 'home')
+  assert.equal(page.data.current, null)
+  assert.equal(calls.requests.length, requestCount)
+})
+
+test('从已有地标改用当前位置，点一次即按设备坐标开启新一轮', async t => {
+  const { page, calls } = openPage(t)
+  switchToReal(page)
+  await browseLandmarks(page)
+  await page.chooseLandmark(item({ id: landmarks[1].id }))
+  page.openLandmarks()
+  assert.equal(calls.locations.length, 0)
+  const before = calls.requests.length
+  await Promise.all([page.useCurrentLocation(), page.useCurrentLocation()])
+  assert.equal(calls.locations.length, 1)
+  assert.equal(page.data.stage, 'card')
+  assert.equal(page.data.cardIndex, 1)
+  assert.equal(calls.requests.length, before + 1)
+  assert.deepEqual(calls.requests.at(-1).data, position)
 })

@@ -9,6 +9,8 @@ function initialData(mode) {
     current: null,
     cardIndex: 0,
     total: 0,
+    canResumeRound: false,
+    locationFailed: false,
     loadingText: '',
     errorTitle: '',
     errorMessage: '',
@@ -47,8 +49,9 @@ Page({
     this.version = 0
     this.deck = []
     this.center = null
+    this.pendingCenter = null
     this.returnStage = 'home'
-    this.mapOpening = false
+    this.mapOpeningVersion = null
   },
 
   onUnload() {
@@ -61,17 +64,26 @@ Page({
     this.version++
     this.deck = []
     this.center = null
-    this.mapOpening = false
+    this.pendingCenter = null
+    this.mapOpeningVersion = null
     this.returnStage = 'home'
     this.setData(initialData(mode))
   },
 
-  async draw() {
+  draw() {
     if (this.data.stage !== 'home' && this.data.stage !== 'error') return
     if (this.data.mode === 'demo') return this.loadRound(demo.defaultCenter)
+    return this.useCurrentLocation()
+  },
+
+  async useCurrentLocation() {
+    if (this.data.mode !== 'real' || !['home', 'landmarks', 'error'].includes(this.data.stage)) return
     const version = ++this.version
-    this.center = null
-    this.setData({ stage: 'loading', loadingText: '正在获取当前位置…' })
+    this.pendingCenter = null
+    this.setData({
+      stage: 'loading', loadingText: '正在获取当前位置…',
+      canResumeRound: Boolean(this.data.current), locationFailed: false, searching: false
+    })
     try {
       const center = await maps.locate()
       if (this.version === version) return this.loadRound(center)
@@ -79,6 +91,7 @@ Page({
       if (this.version === version) {
         this.setData({
           stage: 'error',
+          locationFailed: true,
           errorTitle: '暂时无法定位',
           errorMessage: error.message,
           retryLabel: '重新定位'
@@ -89,26 +102,28 @@ Page({
 
   async loadRound(center) {
     const version = ++this.version
-    this.center = center
-    this.deck = []
+    // 搜索和重试只更新目标位置，抽到新店后再替换上一轮。
+    this.pendingCenter = center
     this.setData({
       stage: 'loading',
       sourceLabel: center.name,
       loadingText: '正在找附近的餐馆…',
-      current: null,
-      cardIndex: 0,
-      total: 0,
+      canResumeRound: Boolean(this.data.current),
+      locationFailed: false,
       mapError: ''
     })
     try {
       const places = this.data.mode === 'demo' ? demo.findRestaurants(center) : await maps.nearby(center)
       if (version !== this.version) return
-      this.deck = shuffleRound(places)
-      if (!this.deck.length) {
+      const deck = shuffleRound(places)
+      if (!deck.length) {
         this.setData({ stage: 'empty' })
         return
       }
-      this.setData({ stage: 'card', current: this.deck[0], cardIndex: 1, total: this.deck.length })
+      this.center = center
+      this.deck = deck
+      this.pendingCenter = null
+      this.setData({ stage: 'card', current: deck[0], cardIndex: 1, total: deck.length, canResumeRound: false })
     } catch (error) {
       if (version !== this.version) return
       this.setData({
@@ -120,8 +135,20 @@ Page({
     }
   },
 
+  resumeRound() {
+    if (!this.data.current || !this.center ||
+      !['landmarks', 'loading', 'empty', 'error'].includes(this.data.stage)) return
+    this.version++
+    this.pendingCenter = null
+    this.setData({
+      stage: 'card', sourceLabel: this.center.name, canResumeRound: false,
+      locationFailed: false, searching: false, mapError: ''
+    })
+  },
+
   next() {
     if (this.data.stage !== 'card') return
+    this.version++
     const index = this.data.cardIndex
     if (index === this.deck.length) {
       this.setData({ stage: 'end', current: null, mapError: '' })
@@ -131,12 +158,14 @@ Page({
   },
 
   anotherRound() {
-    if (this.center && ['end', 'empty'].includes(this.data.stage)) return this.loadRound(this.center)
+    if (this.data.stage === 'end' && this.center) return this.loadRound(this.center)
+    if (this.data.stage === 'empty' && this.pendingCenter) return this.loadRound(this.pendingCenter)
   },
 
   retry() {
     if (this.data.stage !== 'error') return
-    return this.center ? this.loadRound(this.center) : this.draw()
+    if (this.data.locationFailed) return this.useCurrentLocation()
+    if (this.pendingCenter) return this.loadRound(this.pendingCenter)
   },
 
   openMap() {
@@ -149,15 +178,17 @@ Page({
   },
 
   backToCard() {
-    if (this.data.stage === 'demoMap') this.setData({ stage: 'card', mapError: '' })
+    if (this.data.stage !== 'demoMap') return
+    this.version++
+    this.setData({ stage: 'card', mapError: '' })
   },
 
   openWeChatMap() {
-    if (!['card', 'demoMap'].includes(this.data.stage) || this.mapOpening) return
+    if (!['card', 'demoMap'].includes(this.data.stage) || this.mapOpeningVersion === this.version) return
     const place = this.data.current
     const version = this.version
     const isDemo = this.data.mode === 'demo'
-    this.mapOpening = true
+    this.mapOpeningVersion = version
     this.setData({ mapError: '' })
     wx.openLocation({
       latitude: place.latitude,
@@ -165,10 +196,11 @@ Page({
       name: (isDemo ? '示例 · ' : '') + place.name,
       address: place.address || '',
       scale: 17,
-      success: () => { this.mapOpening = false },
+      success: () => { if (this.version === version) this.mapOpeningVersion = null },
       fail: (error) => {
-        this.mapOpening = false
-        if (version !== this.version || !['card', 'demoMap'].includes(this.data.stage) || this.data.current.id !== place.id) return
+        if (version !== this.version) return
+        this.mapOpeningVersion = null
+        if (!['card', 'demoMap'].includes(this.data.stage) || this.data.current.id !== place.id) return
         if (/cancel/i.test(String(error.errMsg || ''))) return
         this.setData({ mapError: '微信地图暂时打不开。请检查网络，再点一次打开地图的按钮。' })
       }
@@ -176,16 +208,24 @@ Page({
   },
 
   openLandmarks() {
-    if (this.data.stage === 'landmarks') return
-    this.returnStage = this.data.stage === 'loading' ? 'home' : this.data.stage
+    const stage = this.data.stage
+    if (stage === 'landmarks') return
+    this.returnStage = stage
+    if (stage === 'loading') {
+      this.returnStage = this.data.current ? 'card' : (this.center ? 'end' : 'home')
+      this.pendingCenter = null
+    }
     this.version++
     this.setData({ stage: 'landmarks', searching: false, searched: false, candidates: [], landmarkMessage: '' })
   },
 
   closeLandmarks() {
     if (this.data.stage !== 'landmarks') return
+    if (this.returnStage === 'card') return this.resumeRound()
     this.version++
-    this.setData({ stage: this.returnStage, searching: false })
+    const changes = { stage: this.returnStage, searching: false }
+    if (this.returnStage === 'home' || this.returnStage === 'end') changes.sourceLabel = this.center ? this.center.name : ''
+    this.setData(changes)
   },
 
   inputCity(event) {

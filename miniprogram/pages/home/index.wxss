@@ -418,7 +418,7 @@ button::after { border: none; }
 .legend-value { color: #3b3529; font-weight: 650; word-break: break-all; }
 .map-details { margin-top: 22rpx; padding-top: 16rpx; border-top: 1px solid #e6dfcf; }
 .map-address { margin-top: 5rpx; color: #605b50; font-size: 27rpx; line-height: 1.6; }
-.map-external { width: 100%; margin-top: 8rpx; padding: 15rpx; color: #655747; font-size: 27rpx; }
+.text-action { width: 100%; min-height: 44px; margin-top: 8rpx; padding: 15rpx; color: #655747; font-size: 27rpx; }
 .inline-error, .inline-note {
   margin-top: 18rpx;
   padding: 16rpx 20rpx;
@@ -457,7 +457,7 @@ button::after { border: none; }
 .back-link {
   display: inline-flex;
   align-items: center;
-  min-height: 72rpx;
+  min-height: 44px;
   margin-bottom: 12rpx;
   color: #695e4c;
   font-size: 27rpx;
