@@ -21,7 +21,6 @@ function initialData(mode) {
     keyword: mode === 'demo' ? '人民广场' : '',
     candidates: [],
     searching: false,
-    searched: false,
     landmarkMessage: '',
     landmarkRequestFailed: false,
     savedLandmark: null,
@@ -254,7 +253,7 @@ Page({
       this.pendingCenter = null
     }
     this.version++
-    this.setData({ stage: 'landmarks', searching: false, searched: false, candidates: [], landmarkMessage: '', landmarkRequestFailed: false })
+    this.setData({ stage: 'landmarks', searching: false, landmarkMessage: '', landmarkRequestFailed: false })
   },
 
   closeLandmarks() {
@@ -280,7 +279,7 @@ Page({
   editLandmarkQuery(field, value) {
     if (this.data.stage !== 'landmarks' || this.data[field] === value) return
     this.version++
-    this.setData({ [field]: value, candidates: [], searched: false, searching: false, landmarkMessage: '', landmarkRequestFailed: false })
+    this.setData({ [field]: value, candidates: [], searching: false, landmarkMessage: '', landmarkRequestFailed: false })
   },
 
   async searchLandmarks() {
@@ -288,16 +287,16 @@ Page({
     const city = this.data.city.trim()
     const keyword = this.data.keyword.trim()
     if (!city || !keyword) {
-      this.setData({ landmarkMessage: '请填入城市和附近地标，再搜索。', searched: false, candidates: [] })
+      this.setData({ landmarkMessage: '请填入城市和附近地标，再搜索。', candidates: [] })
       return
     }
     const version = ++this.version
-    this.setData({ searching: true, searched: false, candidates: [], landmarkMessage: '', landmarkRequestFailed: false })
+    this.setData({ searching: true, candidates: [], landmarkMessage: '', landmarkRequestFailed: false })
     try {
       const places = this.data.mode === 'demo' ? demo.findLandmarks(city, keyword) : await maps.landmarks(city, keyword)
       if (version !== this.version) return
       this.setData({
-        searching: false, searched: true, candidates: places,
+        searching: false, candidates: places,
         landmarkMessage: places.length ? '' : (this.data.mode === 'demo'
           ? '没有匹配的示例地标。试试「上海市」的「人民广场」。'
           : '这个城市没找到匹配地标。试试地铁站全名、附近商场或写字楼。')

@@ -564,3 +564,56 @@ test('演示位置图遇到同步桥接错误后仍可返回原卡片', async t 
   assert.equal(page.data.stage, 'card')
   assert.equal(page.data.mapError, '')
 })
+
+for (const outcome of ['card', 'empty', 'error']) {
+  test('首次选同名地标后进入 ' + outcome + '，返回可直接改选另一处', async t => {
+    const { page, calls } = openPage(t, { request(options) {
+      if (options.url.endsWith('/api/landmarks')) return options.success(response({ landmarks }))
+      if (options.data.latitude === landmarks[0].latitude) {
+        if (outcome === 'empty') return options.success(response({ restaurants: [] }))
+        if (outcome === 'error') return options.fail({ errMsg: 'request:fail timeout' })
+      }
+      options.success(response({ restaurants }))
+    } })
+    switchToReal(page)
+    await browseLandmarks(page)
+    await page.chooseLandmark(item({ id: landmarks[0].id }))
+    assert.equal(page.data.stage, outcome)
+    page.openLandmarks()
+    assert.deepEqual(page.data.candidates, landmarks)
+    assert.equal(calls.requests.length, 2, '返回不自动查询')
+    await page.chooseLandmark(item({ id: landmarks[1].id }))
+    assert.equal(page.data.stage, 'card')
+    assert.equal(page.data.sourceLandmark.address, landmarks[1].address)
+    assert.equal(calls.requests.length, 3)
+    assert.ok(calls.requests[2].url.endsWith('/api/nearby'))
+    assert.deepEqual(calls.requests[2].data, nearbyCoords(landmarks[1]))
+    assert.equal(calls.locations.length, 0)
+  })
+}
+
+test('主动刷新地标期间修改关键词，较晚的旧结果不能替换新的候选', async t => {
+  let respond, searches = 0
+  const replacement = [{ ...landmarks[0], id: 'library', name: '图书馆' }]
+  const { page } = openPage(t, { request(options) {
+    searches++
+    if (searches === 2) { respond = () => options.success(response({ landmarks })); return }
+    options.success(response({ landmarks: searches === 1 ? landmarks : replacement }))
+  } })
+  switchToReal(page)
+  await browseLandmarks(page)
+  const stale = page.searchLandmarks()
+  await Promise.resolve()
+  page.inputKeyword(field('图书馆'))
+  assert.deepEqual(page.data.candidates, [])
+  await page.searchLandmarks()
+  respond()
+  await stale
+  assert.deepEqual(page.data.candidates, replacement)
+  page.inputCity(field('苏州'))
+  assert.deepEqual(page.data.candidates, [])
+  page.closeLandmarks()
+  page.openLandmarks()
+  assert.deepEqual(page.data.candidates, [])
+  assert.equal(searches, 3)
+})

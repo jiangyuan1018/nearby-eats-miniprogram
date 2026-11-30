@@ -144,7 +144,7 @@
           bindinput="inputKeyword" bindconfirm="searchLandmarks" />
       </view>
       <button class="btn btn-primary search-btn" hover-class="pressed" bindtap="searchLandmarks"
-        loading="{{searching}}" disabled="{{searching}}">{{searching ? '正在查找' : '查找地标'}}</button>
+        loading="{{searching}}" disabled="{{searching}}">{{searching ? '正在查找' : (candidates.length ? '重新查找地标' : '查找地标')}}</button>
       <view wx:if="{{landmarkMessage}}" class="inline-note" aria-live="polite">{{landmarkMessage}}</view>
     </view>
     <block wx:if="{{candidates.length}}">
