@@ -3,11 +3,11 @@ const assert = require('node:assert/strict')
 const { once } = require('node:events')
 const { createServer } = require('../index')
 
-async function localProxy(t, upstream, key = 'test-only') {
+async function localProxy(t, upstream, key = 'test-only', sk = '') {
   const urls = []
-  const server = createServer({ key, fetchImpl: async url => {
+  const server = createServer({ key, sk, fetchImpl: async (url, options) => {
     urls.push(url)
-    return upstream(url)
+    return upstream(url, options)
   } })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -32,6 +32,35 @@ function poi(overrides = {}) {
 }
 
 const nearby = '/api/nearby?latitude=31.23&longitude=121.47'
+
+test('腾讯 GET 签名与官方工具使用虚构凭据算出的两个固定向量一致', async t => {
+  // 在 https://mapapi.qq.com/other/webservice_tools_demos/md5_tool.html 输入对应的未签名 URL，
+  // SK 使用 fake-secret、key 使用 test-only。中文、空格、&、+ 和 # 均作为地标名称的一部分。
+  const api = await localProxy(t, (url, options) => {
+    assert.equal(options.headers['x-legacy-url-decode'], 'no')
+    assert.ok(!url.href.includes('fake-secret'))
+    return Response.json({ status: 0, data: [] })
+  }, 'test-only', 'fake-secret')
+  const keyword = '地标 & A+#广场'
+  assert.deepEqual((await api.get('/api/landmarks?' + new URLSearchParams({ city: '杭州', keyword }))).body, { landmarks: [] })
+  assert.deepEqual((await api.get(nearby)).body, { restaurants: [] })
+  assert.equal(api.urls[0].searchParams.get('keyword'), keyword)
+  assert.equal(api.urls[0].searchParams.get('sig'), 'c275d322fc5256951f07e7c00fa953a4')
+  assert.equal(api.urls[1].searchParams.get('sig'), 'f3d34131bff5fb75a3abeb573a6651d7')
+  assert.deepEqual((await api.get('/api/status')).body, { service: 'nearby-meals', keyConfigured: true })
+  assert.equal(api.urls.length, 2)
+})
+
+test('状态检查只报告服务标识和 Key 是否已配置，不访问地图', async t => {
+  for (const key of ['  ', 'fake-secret']) {
+    const api = await localProxy(t, () => { throw Error('不应调用腾讯') }, key)
+    assert.deepEqual(await api.get('/api/status'), {
+      status: 200,
+      body: { service: 'nearby-meals', keyConfigured: Boolean(key.trim()) }
+    })
+    assert.equal(api.urls.length, 0)
+  }
+})
 
 test('周边只查一页 800 米，识别茶餐厅，过滤饮品甜点、非正餐、重复和无数据的地点', async t => {
   const rows = [

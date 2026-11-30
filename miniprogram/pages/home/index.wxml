@@ -1,3 +1,16 @@
+<template name="landmarkPreference">
+  <view class="landmark-preference">
+    <view class="info-label">{{isSaved ? '常用地标' : '本轮所选地标'}}</view>
+    <view class="candidate-name">{{place.name}}</view>
+    <view class="candidate-address">{{place.city}} · {{place.address || ('纬度 ' + place.latitude + ' · 经度 ' + place.longitude)}}</view>
+    <view class="preference-actions">
+      <button wx:if="{{home}}" class="preference-button" hover-class="pressed" bindtap="drawAtSavedLandmark">在这里抽一家</button>
+      <button wx:if="{{isSaved}}" class="preference-link" hover-class="pressed" bindtap="clearSavedLandmark">清除常用地标</button>
+      <button wx:else class="preference-link" hover-class="pressed" bindtap="saveLandmark">{{hasSaved ? '替换常用地标' : '设为常用地标'}}</button>
+    </view>
+  </view>
+</template>
+
 <view class="screen">
   <view class="mode-switch">
     <button class="mode-option {{mode === 'demo' ? 'mode-on' : ''}}"
@@ -59,7 +72,13 @@
         <button class="btn btn-primary" hover-class="pressed" bindtap="openMap">就吃这家</button>
         <button class="btn btn-secondary" hover-class="pressed" bindtap="next">{{cardIndex === total ? '结束本轮' : '换一家'}}</button>
       </view>
-      <view wx:if="{{mapError}}" class="inline-error">{{mapError}}</view>
+      <view wx:if="{{mapError}}" class="inline-error">
+        <view aria-live="polite">{{mapError}}</view>
+        <block wx:if="{{mode === 'real'}}">
+          <view>也可长按复制{{current.address ? '店名和地址' : '店名'}}，到地图 App 搜索。</view>
+          <text class="map-copy" user-select="{{true}}">{{current.name}}{{current.address ? ' ' + current.address : ''}}</text>
+        </block>
+      </view>
       <view wx:else class="action-hint">{{mode === 'demo' ? '「就吃这家」查看示例位置' : '「就吃这家」查看地图位置'}}</view>
     </view>
   </view>
@@ -170,6 +189,14 @@
     </block>
   </view>
 
+  <block wx:if="{{mode === 'real'}}">
+    <template wx:if="{{stage === 'home' && savedLandmark}}" is="landmarkPreference"
+      data="{{place: savedLandmark, home: true, isSaved: true}}"/>
+    <template wx:elif="{{sourceLandmark && (stage === 'card' || stage === 'empty' || stage === 'end' || (stage === 'error' && !locationFailed))}}" is="landmarkPreference"
+      data="{{place: sourceLandmark, isSaved: savedLandmark && savedLandmark.id === sourceLandmark.id, hasSaved: savedLandmark}}"/>
+  </block>
+  <view wx:if="{{preferenceNotice}}" class="inline-note" aria-live="polite">{{preferenceNotice}}</view>
+
   <button wx:if="{{stage !== 'landmarks' && stage !== 'empty' && stage !== 'demoMap' && !(stage === 'error' && locationFailed)}}" class="location-link" hover-class="row-pressed" bindtap="openLandmarks">
     <view class="location-symbol" aria-hidden="true"><view class="pin"></view></view>
     <view class="location-copy">
@@ -178,4 +205,6 @@
     </view>
     <view class="chevron" aria-hidden="true"></view>
   </button>
+  <navigator wx:if="{{mode === 'real' && (stage === 'home' || (stage === 'error' && !locationFailed) || (stage === 'landmarks' && landmarkRequestFailed))}}"
+    class="connection-link" hover-class="pressed" url="/pages/connection/index">连接设置</navigator>
 </view>

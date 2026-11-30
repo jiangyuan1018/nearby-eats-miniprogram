@@ -1,0 +1,20 @@
+<view class="screen">
+  <view class="ticket">
+    <view class="form-main">
+      <view class="state-title">连接地图服务</view>
+      <view class="body-copy">用手机预览时，在同一 Wi-Fi 下的电脑上运行 <text class="command" user-select>npm run phone</text>，在这里填入终端显示的手机地址。</view>
+      <view class="field">
+        <label for="service-address" class="field-label">电脑服务地址</label>
+        <input id="service-address" class="input" value="{{address}}" placeholder="http://192.168.1.23:3000" aria-label="电脑服务地址" maxlength="64" confirm-type="done" bindinput="editAddress" bindconfirm="checkAndSave"/>
+        <view class="current-address">当前使用 {{activeAddress}}</view>
+      </view>
+    </view>
+    <view class="tear-line" aria-hidden="true"></view>
+    <view class="action-area">
+      <button class="btn btn-primary" loading="{{checking}}" disabled="{{checking}}" bindtap="checkAndSave">{{checking ? '正在检测' : '检测并使用'}}</button>
+      <view wx:if="{{message}}" class="{{connected ? 'connection-result' : 'inline-error'}}" aria-live="polite">{{message}}</view>
+      <button wx:if="{{connected}}" class="text-action" bindtap="goBack">返回抽店</button>
+    </view>
+  </view>
+  <view class="setup-tip">电脑上的开发者工具可使用 127.0.0.1。地图 Key 只填在电脑后端。</view>
+</view>

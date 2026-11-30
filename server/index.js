@@ -1,4 +1,7 @@
 const http = require('node:http')
+const { networkInterfaces } = require('node:os')
+const path = require('node:path')
+const { isIPv4 } = require('node:net')
 const { ApiError, coordinates, landmarks, restaurants } = require('./tencent')
 
 function cityAndKeyword(params) {
@@ -29,8 +32,8 @@ function reply(res, status, body) {
   res.end(JSON.stringify(body))
 }
 
-function createServer({ key = process.env.TENCENT_MAP_KEY, fetchImpl = fetch } = {}) {
-  const mapKey = (key || '').trim()
+function createServer({ key = process.env.TENCENT_MAP_KEY, sk = process.env.TENCENT_MAP_SK, fetchImpl = fetch } = {}) {
+  const credentials = { key: (key || '').trim(), sk: (sk || '').trim() }
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost')
@@ -38,12 +41,14 @@ function createServer({ key = process.env.TENCENT_MAP_KEY, fetchImpl = fetch } =
         res.setHeader('Allow', 'GET')
         throw new ApiError(405, 'METHOD', '请使用 GET 请求。')
       }
-      if (url.pathname === '/api/landmarks') {
+      if (url.pathname === '/api/status') {
+        reply(res, 200, { service: 'nearby-meals', keyConfigured: Boolean(credentials.key) })
+      } else if (url.pathname === '/api/landmarks') {
         const [city, keyword] = cityAndKeyword(url.searchParams)
-        reply(res, 200, { landmarks: await landmarks(city, keyword, mapKey, fetchImpl) })
+        reply(res, 200, { landmarks: await landmarks(city, keyword, credentials, fetchImpl) })
       } else if (url.pathname === '/api/nearby') {
         const [latitude, longitude] = center(url.searchParams)
-        reply(res, 200, { restaurants: await restaurants(latitude, longitude, mapKey, fetchImpl) })
+        reply(res, 200, { restaurants: await restaurants(latitude, longitude, credentials, fetchImpl) })
       } else {
         throw new ApiError(404, 'NOT_FOUND', '未找到这个接口。')
       }
@@ -54,15 +59,63 @@ function createServer({ key = process.env.TENCENT_MAP_KEY, fetchImpl = fetch } =
   })
 }
 
-if (require.main === module) {
-  const host = process.env.HOST || '127.0.0.1'
-  const port = Number(process.env.PORT || 3000)
-  const server = createServer()
-  server.on('error', err => {
-    console.error(`本地服务启动失败（${err.code || '网络异常'}）。请检查 HOST 和 PORT。`)
-    process.exitCode = 1
-  })
-  server.listen(port, host, () => console.log(`附近吃啥 · 地图服务已启动 http://${host}:${port}`))
+function isPrivateAddress(address) {
+  if (!isIPv4(address)) return false
+  const [first, second] = address.split('.').map(Number)
+  return first === 10 || (first === 172 && second >= 16 && second <= 31) || (first === 192 && second === 168)
 }
 
-module.exports = { createServer }
+function interfacePriority(name) {
+  if (/wi-?fi|wireless|wlan|无线|^wl/i.test(name)) return 0
+  if (/^(en\d+|en[psox]|eth\d+|ethernet|以太网)/i.test(name)) return 1
+  return 2
+}
+
+function phoneHost(interfaces, configuredHost) {
+  const addresses = Object.entries(interfaces)
+    .sort(([a], [b]) => interfacePriority(a) - interfacePriority(b))
+    .flatMap(([, entries]) => (entries || [])
+      .filter(entry => !entry.internal && entry.family === 'IPv4' && isPrivateAddress(entry.address))
+      .map(entry => entry.address))
+  if (addresses.includes(configuredHost)) return configuredHost
+  if (!addresses.length) throw new Error('没有找到电脑的局域网 IPv4 地址。请将电脑和手机连到同一 Wi-Fi 后重试。')
+  return addresses[0]
+}
+
+function start(phone) {
+  // Node 22.0 已支持 loadEnvFile。缺少配置文件时仍可用手机检查服务连接。
+  try {
+    process.loadEnvFile(path.join(__dirname, '.env'))
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw new Error('无法读取 server/.env，请检查文件权限后重试。')
+  }
+  const host = phone ? phoneHost(networkInterfaces(), process.env.HOST) : (process.env.HOST || '127.0.0.1')
+  const portText = process.env.PORT || '3000'
+  const port = Number(portText)
+  if (!/^\d+$/.test(portText) || !Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('请将 PORT 设置为 1 至 65535 之间的整数。')
+  }
+  const server = createServer()
+  server.on('error', err => {
+    console.error(err.code === 'EADDRINUSE'
+      ? `端口 ${port} 已被占用。请停止旧服务，或修改 server/.env 中的 PORT 后重试。`
+      : `本地服务启动失败（${err.code || '网络异常'}）。请检查 HOST 和 PORT。`)
+    process.exitCode = 1
+  })
+  server.listen(port, host, () => {
+    const address = `http://${host}:${port}`
+    console.log('附近吃啥 · 地图服务已启动 ' + address)
+    if (phone) console.log('手机连接同一 Wi-Fi 后，在小程序中填入服务地址 ' + address)
+  })
+}
+
+if (require.main === module) {
+  try {
+    start(process.argv.includes('--phone'))
+  } catch (err) {
+    console.error('本地服务启动失败。' + err.message)
+    process.exitCode = 1
+  }
+}
+
+module.exports = { createServer, phoneHost }

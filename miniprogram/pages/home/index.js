@@ -1,5 +1,6 @@
 const demo = require('../../lib/demo')
 const maps = require('../../lib/map-api')
+const preferences = require('../../lib/preferences')
 
 function initialData(mode) {
   return {
@@ -21,6 +22,10 @@ function initialData(mode) {
     searching: false,
     searched: false,
     landmarkMessage: '',
+    landmarkRequestFailed: false,
+    savedLandmark: null,
+    sourceLandmark: null,
+    preferenceNotice: '',
     mapError: '',
     plot: null
   }
@@ -52,6 +57,8 @@ Page({
     this.pendingCenter = null
     this.returnStage = 'home'
     this.mapOpeningVersion = null
+    const remembered = preferences.read()
+    this.setData({ ...initialData(remembered.mode), ...remembered })
   },
 
   onUnload() {
@@ -67,7 +74,11 @@ Page({
     this.pendingCenter = null
     this.mapOpeningVersion = null
     this.returnStage = 'home'
-    this.setData(initialData(mode))
+    let preferenceNotice = ''
+    try { preferences.saveMode(mode) } catch {
+      preferenceNotice = '本次模式已切换，设备未能记住此次选择。'
+    }
+    this.setData({ ...initialData(mode), savedLandmark: this.data.savedLandmark, preferenceNotice })
   },
 
   draw() {
@@ -82,6 +93,7 @@ Page({
     this.pendingCenter = null
     this.setData({
       stage: 'loading', loadingText: '正在获取当前位置…',
+      sourceLandmark: null,
       canResumeRound: Boolean(this.data.current), locationFailed: false, searching: false
     })
     try {
@@ -107,6 +119,7 @@ Page({
     this.setData({
       stage: 'loading',
       sourceLabel: center.name,
+      sourceLandmark: this.data.mode === 'real' && center.kind === 'landmark' ? center : null,
       loadingText: '正在找附近的餐馆…',
       canResumeRound: Boolean(this.data.current),
       locationFailed: false,
@@ -142,6 +155,7 @@ Page({
     this.pendingCenter = null
     this.setData({
       stage: 'card', sourceLabel: this.center.name, canResumeRound: false,
+      sourceLandmark: this.center.kind === 'landmark' ? this.center : null,
       locationFailed: false, searching: false, mapError: ''
     })
   },
@@ -216,7 +230,7 @@ Page({
       this.pendingCenter = null
     }
     this.version++
-    this.setData({ stage: 'landmarks', searching: false, searched: false, candidates: [], landmarkMessage: '' })
+    this.setData({ stage: 'landmarks', searching: false, searched: false, candidates: [], landmarkMessage: '', landmarkRequestFailed: false })
   },
 
   closeLandmarks() {
@@ -224,7 +238,10 @@ Page({
     if (this.returnStage === 'card') return this.resumeRound()
     this.version++
     const changes = { stage: this.returnStage, searching: false }
-    if (this.returnStage === 'home' || this.returnStage === 'end') changes.sourceLabel = this.center ? this.center.name : ''
+    if (this.returnStage === 'home' || this.returnStage === 'end') {
+      changes.sourceLabel = this.center ? this.center.name : ''
+      changes.sourceLandmark = this.center && this.center.kind === 'landmark' ? this.center : null
+    }
     this.setData(changes)
   },
 
@@ -239,7 +256,7 @@ Page({
   editLandmarkQuery(field, value) {
     if (this.data.stage !== 'landmarks' || this.data[field] === value) return
     this.version++
-    this.setData({ [field]: value, candidates: [], searched: false, searching: false, landmarkMessage: '' })
+    this.setData({ [field]: value, candidates: [], searched: false, searching: false, landmarkMessage: '', landmarkRequestFailed: false })
   },
 
   async searchLandmarks() {
@@ -251,7 +268,7 @@ Page({
       return
     }
     const version = ++this.version
-    this.setData({ searching: true, searched: false, candidates: [], landmarkMessage: '' })
+    this.setData({ searching: true, searched: false, candidates: [], landmarkMessage: '', landmarkRequestFailed: false })
     try {
       const places = this.data.mode === 'demo' ? demo.findLandmarks(city, keyword) : await maps.landmarks(city, keyword)
       if (version !== this.version) return
@@ -263,7 +280,7 @@ Page({
       })
     } catch (error) {
       if (version !== this.version) return
-      this.setData({ searching: false, landmarkMessage: error.message })
+      this.setData({ searching: false, landmarkMessage: error.message, landmarkRequestFailed: true })
     }
   },
 
@@ -271,6 +288,36 @@ Page({
     if (this.data.stage !== 'landmarks') return
     const id = event.currentTarget.dataset.id
     const place = this.data.candidates.find(item => String(item.id) === String(id))
-    if (place) return this.loadRound(place)
+    if (!place) return
+    if (this.data.mode === 'demo') return this.loadRound(place)
+    const center = preferences.makeLandmark(place, this.data.city)
+    if (center) return this.loadRound(center)
+    this.setData({ landmarkMessage: '这个地标的位置数据不完整，请重新搜索或选择其他候选。' })
+  },
+
+  drawAtSavedLandmark() {
+    const { mode, stage, savedLandmark } = this.data
+    if (mode === 'real' && stage === 'home' && savedLandmark) return this.loadRound(savedLandmark)
+  },
+
+  saveLandmark() {
+    const { mode, sourceLandmark, stage } = this.data
+    if (mode !== 'real' || !sourceLandmark || !['card', 'empty', 'end', 'error'].includes(stage)) return
+    try {
+      preferences.saveLandmark(sourceLandmark)
+      this.setData({ savedLandmark: sourceLandmark, preferenceNotice: '常用地标已保存在本机。' })
+    } catch {
+      this.setData({ preferenceNotice: '常用地标保存失败，请检查本机存储空间后重试。' })
+    }
+  },
+
+  clearSavedLandmark() {
+    if (this.data.mode !== 'real' || !this.data.savedLandmark) return
+    try {
+      preferences.forgetLandmark()
+      this.setData({ savedLandmark: null, preferenceNotice: '已清除常用地标。' })
+    } catch {
+      this.setData({ preferenceNotice: '清除失败，原常用地标仍保留。请稍后重试。' })
+    }
   }
 })

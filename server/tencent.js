@@ -1,3 +1,4 @@
+const { createHash } = require('node:crypto')
 const SEARCH_URL = 'https://apis.map.qq.com/ws/place/v1/search'
 
 class ApiError extends Error {
@@ -11,7 +12,7 @@ class ApiError extends Error {
 // 腾讯地点搜索状态码。翻译已知原因，避免把可能含密钥的上游响应原样返回。
 const serviceErrors = new Map([
   [110, '请求来源未获授权，请检查 Key 限制'],
-  [111, '签名校验失败，请检查 WebService Key 的授权方式'],
+  [111, '签名校验失败，请核对 server/.env 中的 TENCENT_MAP_KEY 和对应的 TENCENT_MAP_SK，保存后重启服务'],
   [112, '服务端出口 IP 未获授权，请检查 Key 的 IP 白名单'],
   [113, '地点搜索权限未开通，请检查 Key 的 WebService 权限'],
   [120, '调用太频繁，请稍后重试'],
@@ -22,15 +23,23 @@ const serviceErrors = new Map([
   [311, 'Key 格式有误，请检查后端配置']
 ])
 
-async function searchTencent(parameters, key, fetchImpl) {
+async function searchTencent(parameters, { key, sk }, fetchImpl) {
   if (!key) throw new ApiError(503, 'KEY_MISSING', '本地服务尚未配置腾讯地图 Key。请填写 server/.env 并重启服务。')
 
   const url = new URL(SEARCH_URL)
-  url.search = new URLSearchParams({ ...parameters, output: 'json', page_index: '1', key })
+  const query = new URLSearchParams({ ...parameters, output: 'json', page_index: '1', key })
+  if (sk) {
+    // 腾讯 GET 签名以按名称排序的原始值计算；传输时才逐项进行 URL 编码。
+    query.sort()
+    const rawQuery = Array.from(query, ([name, value]) => name + '=' + value).join('&')
+    const signature = createHash('md5').update(url.pathname + '?' + rawQuery + sk, 'utf8').digest('hex')
+    query.append('sig', signature)
+  }
+  url.search = query.toString().replace(/\+/g, '%20')
   const signal = AbortSignal.timeout(7000)
   let payload
   try {
-    const response = await fetchImpl(url, { signal, redirect: 'error' })
+    const response = await fetchImpl(url, { signal, redirect: 'error', headers: { 'x-legacy-url-decode': 'no' } })
     if (!response.ok) {
       throw new ApiError(502, 'MAP_HTTP', `腾讯地图暂时无法处理请求（HTTP ${response.status}）。请稍后重试。`)
     }
@@ -109,19 +118,19 @@ function uniquePlaces(rows, normalize) {
   return places
 }
 
-async function landmarks(city, keyword, key, fetchImpl) {
-  const rows = await searchTencent({ keyword, boundary: `region(${city},0)`, page_size: '20' }, key, fetchImpl)
+async function landmarks(city, keyword, credentials, fetchImpl) {
+  const rows = await searchTencent({ keyword, boundary: `region(${city},0)`, page_size: '20' }, credentials, fetchImpl)
   return uniquePlaces(rows, normalizePlace)
 }
 
-async function restaurants(latitude, longitude, key, fetchImpl) {
+async function restaurants(latitude, longitude, credentials, fetchImpl) {
   const rows = await searchTencent({
     keyword: '美食',
     boundary: `nearby(${latitude},${longitude},800,0)`,
     filter: 'category=美食',
     added_fields: 'category_code',
     page_size: '20'
-  }, key, fetchImpl)
+  }, credentials, fetchImpl)
   return uniquePlaces(rows, normalizeRestaurant)
 }
 

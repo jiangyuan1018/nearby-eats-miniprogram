@@ -4,7 +4,8 @@
   "private": true,
   "description": "个人使用的附近正餐抽选小程序",
   "scripts": {
-    "start": "node --env-file=server/.env server/index.js",
+    "start": "node server/index.js",
+    "phone": "node server/index.js --phone",
     "test": "node --test"
   },
   "engines": {"node": ">=22"}

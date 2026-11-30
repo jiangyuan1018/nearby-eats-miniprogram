@@ -1,6 +1,6 @@
-const { apiBase } = require('../config')
+const { currentAddress } = require('./connection')
 
-function request(path, data, resultKey) {
+function request(path, data, apiBase = currentAddress()) {
   return new Promise((resolve, reject) => {
     wx.request({
       url: apiBase + path,
@@ -9,8 +9,8 @@ function request(path, data, resultKey) {
       data,
       success(response) {
         const body = response.data
-        if (response.statusCode === 200 && body && Array.isArray(body[resultKey])) {
-          resolve(body[resultKey])
+        if (response.statusCode === 200) {
+          resolve(body)
         } else {
           const message = body && body.error && body.error.message
           reject(new Error(message || ('本地服务返回异常（HTTP ' + response.statusCode + '），请检查服务地址后重试。')))
@@ -59,8 +59,23 @@ function locate() {
   })
 }
 
+async function requestPlaces(path, data, field) {
+  const body = await request(path, data)
+  if (!body || !Array.isArray(body[field])) throw new Error('本地服务返回的数据格式有误，请检查连接设置后重试。')
+  return body[field]
+}
+
+async function checkConnection(address) {
+  const body = await request('/api/status', {}, address)
+  if (!body || body.service !== 'nearby-meals' || typeof body.keyConfigured !== 'boolean') {
+    throw new Error('这个地址没有返回「附近吃啥」的服务状态。请核对电脑终端显示的地址。')
+  }
+  return body.keyConfigured
+}
+
 module.exports = {
   locate,
-  landmarks: (city, keyword) => request('/api/landmarks', { city, keyword }, 'landmarks'),
-  nearby: ({ latitude, longitude }) => request('/api/nearby', { latitude, longitude }, 'restaurants')
+  checkConnection,
+  landmarks: (city, keyword) => requestPlaces('/api/landmarks', { city, keyword }, 'landmarks'),
+  nearby: ({ latitude, longitude }) => requestPlaces('/api/nearby', { latitude, longitude }, 'restaurants')
 }

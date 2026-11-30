@@ -429,6 +429,15 @@ button::after { border: none; }
   line-height: 1.6;
   overflow-wrap: break-word;
 }
+.map-copy {
+  display: block;
+  margin-top: 12rpx;
+  padding: 12rpx 16rpx;
+  border-radius: 6rpx;
+  background: #fffaf2;
+  color: #302b23;
+  word-break: break-all;
+}
 .status-main { padding-top: 42rpx; padding-bottom: 44rpx; }
 .status-mark {
   display: flex;
@@ -492,6 +501,25 @@ button::after { border: none; }
 .candidate-copy { flex: 1; min-width: 0; margin-right: 18rpx; word-break: break-all; }
 .candidate-name { font-size: 30rpx; font-weight: 650; line-height: 1.5; }
 .candidate-address { margin-top: 5rpx; }
+.landmark-preference {
+  margin-top: 24rpx;
+  padding: 22rpx 28rpx 10rpx;
+  border: 1px solid #d8cebb;
+  border-radius: 16rpx;
+  background: #fcf8ed;
+  word-break: break-all;
+}
+.landmark-preference .candidate-name { margin-top: 4rpx; }
+.preference-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0 20rpx; margin-top: 8rpx; }
+.preference-link, .preference-button, .connection-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 27rpx;
+  color: #665c4a;
+}
+.preference-button { color: #963521; font-weight: 650; }
+.connection-link { margin: 8rpx 16rpx 0; text-decoration: underline; }
 .reveal { animation: reveal .22s ease-out both; }
 @keyframes reveal {
   from { opacity: .6; transform: translateY(6rpx); }

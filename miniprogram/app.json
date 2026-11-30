@@ -1,5 +1,5 @@
 {
-  "pages": ["pages/home/index"],
+  "pages": ["pages/home/index", "pages/connection/index"],
   "window": {
     "navigationBarTitleText": "附近吃啥",
     "navigationBarBackgroundColor": "#f6f1e7",
