@@ -513,3 +513,54 @@ test('从已有地标改用当前位置，点一次即按设备坐标开启新�
   assert.equal(calls.requests.length, before + 1)
   assert.deepEqual(calls.requests.at(-1).data, position)
 })
+
+test('地图接口缺失或同步抛错时保留真实卡片，可重试；过期回调不会误解锁', async t => {
+  const { page } = openPage(t)
+  switchToReal(page)
+  await page.draw()
+  const place = page.data.current
+  delete global.wx.openLocation
+  page.openMap()
+  assert.equal(page.data.stage, 'card')
+  assert.deepEqual(page.data.current, place)
+  assert.match(page.data.mapError, /未提供打开地图/)
+
+  let obsolete
+  global.wx.openLocation = options => { obsolete = options; throw new Error('bridge unavailable') }
+  page.openMap()
+  assert.ok(obsolete)
+  assert.ok(page.data.mapError)
+  assert.equal(page.data.current.address, place.address)
+
+  const calls = []
+  global.wx.openLocation = options => calls.push(options)
+  page.openMap()
+  checkMap(place, calls[0])
+  obsolete.fail({ errMsg: 'openLocation:fail obsolete' })
+  assert.equal(page.data.mapError, '')
+  page.openMap()
+  assert.equal(calls.length, 1, '上一尝试的回调不能解除当前调用的防重锁')
+  calls[0].fail({ errMsg: 'openLocation:fail cancel' })
+  assert.equal(page.data.mapError, '')
+  page.openMap()
+  assert.equal(calls.length, 2)
+  page.next()
+  calls[1].fail({ errMsg: 'openLocation:fail late' })
+  assert.notEqual(page.data.current.id, place.id)
+  assert.equal(page.data.mapError, '')
+})
+
+test('演示位置图遇到同步桥接错误后仍可返回原卡片', async t => {
+  const { page } = openPage(t)
+  await page.draw()
+  const place = page.data.current
+  page.openMap()
+  global.wx.openLocation = () => { throw Error('bridge unavailable') }
+  page.openWeChatMap()
+  assert.ok(page.data.mapError)
+  assert.equal(page.data.stage, 'demoMap')
+  page.backToCard()
+  assert.deepEqual(page.data.current, place)
+  assert.equal(page.data.stage, 'card')
+  assert.equal(page.data.mapError, '')
+})

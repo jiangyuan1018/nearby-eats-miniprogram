@@ -215,26 +215,34 @@ Page({
 
   openWeChatMap() {
     if (!['card', 'demoMap'].includes(this.data.stage) || this.mapOpeningVersion === this.version) return
+    if (typeof wx.openLocation !== 'function') {
+      this.setData({ mapError: '当前微信环境未提供打开地图的功能。' })
+      return
+    }
     const place = this.data.current
-    const version = this.version
+    const version = ++this.version
     const isDemo = this.data.mode === 'demo'
     this.mapOpeningVersion = version
     this.setData({ mapError: '' })
-    wx.openLocation({
-      latitude: place.latitude,
-      longitude: place.longitude,
-      name: (isDemo ? '示例 · ' : '') + place.name,
-      address: place.address || '',
-      scale: 17,
-      success: () => { if (this.version === version) this.mapOpeningVersion = null },
-      fail: (error) => {
-        if (version !== this.version) return
-        this.mapOpeningVersion = null
-        if (!['card', 'demoMap'].includes(this.data.stage) || this.data.current.id !== place.id) return
-        if (/cancel/i.test(String(error.errMsg || ''))) return
-        this.setData({ mapError: '微信地图暂时打不开。请检查网络，再点一次打开地图的按钮。' })
-      }
-    })
+    const fail = error => {
+      if (version !== this.version || this.mapOpeningVersion !== version) return
+      this.mapOpeningVersion = null
+      if (/cancel/i.test(String(error && (error.errMsg || error.message) || ''))) return
+      this.setData({ mapError: '微信地图暂时打不开。请检查网络，再点一次打开地图的按钮。' })
+    }
+    try {
+      wx.openLocation({
+        latitude: place.latitude,
+        longitude: place.longitude,
+        name: (isDemo ? '示例 · ' : '') + place.name,
+        address: place.address || '',
+        scale: 17,
+        success: () => { if (this.version === version) this.mapOpeningVersion = null },
+        fail
+      })
+    } catch (error) {
+      fail(error)
+    }
   },
 
   openLandmarks() {
