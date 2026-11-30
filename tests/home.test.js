@@ -1,0 +1,366 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+
+const pagePath = require.resolve('../miniprogram/pages/home/index.js')
+const templatePath = path.join(path.dirname(pagePath), 'index.wxml')
+const position = { latitude: 31.22, longitude: 121.48 }
+const landmarks = [
+  { id: 'exit-east', name: '中心广场', address: '上海市浦东新区测试路东口', latitude: 31.23, longitude: 121.53 },
+  { id: 'exit-west', name: '中心广场', address: '上海市徐汇区测试路西口', latitude: 31.19, longitude: 121.40 }
+]
+const restaurants = ['甲', '乙', '丙'].map((label, i) => ({
+  id: 'meal-' + i, name: label + '餐馆', address: '测试路' + (i + 1) + '号',
+  category: '中餐厅', distance: 150 + i * 100,
+  latitude: position.latitude + (i + 1) * 0.001, longitude: position.longitude
+}))
+
+function field(value) { return { detail: { value } } }
+function item(dataset) { return { currentTarget: { dataset } } }
+function response(data) { return { statusCode: 200, data } }
+
+function openPage(t, settings = {}) {
+  let definition
+  const calls = { locations: [], requests: [], maps: [] }
+  global.Page = value => { definition = value }
+  global.wx = {
+    getLocation(options) {
+      calls.locations.push(options)
+      queueMicrotask(() => settings.locate ? settings.locate(options) : options.success(position))
+    },
+    request(options) {
+      calls.requests.push(options)
+      queueMicrotask(() => {
+        if (settings.request) return settings.request(options)
+        options.success(response(options.url.includes('/api/landmarks') ? { landmarks } : { restaurants }))
+      })
+      return { abort() {} }
+    },
+    openLocation(options) {
+      calls.maps.push(options)
+      queueMicrotask(() => settings.map ? settings.map(options) : options.success?.({}))
+    }
+  }
+  delete require.cache[pagePath]
+  require(pagePath)
+  t.after(() => {
+    delete global.wx
+    delete global.Page
+    delete require.cache[pagePath]
+  })
+  const page = {
+    ...definition,
+    data: structuredClone(definition.data),
+    setData(changes, done) { Object.assign(this.data, changes); done?.() }
+  }
+  page.onLoad()
+  return { page, calls }
+}
+
+function checkMap(card, options) {
+  assert.equal(options.latitude, card.latitude)
+  assert.equal(options.longitude, card.longitude)
+  assert.ok(options.name.includes(card.name))
+  assert.ok(options.address.includes(card.address))
+}
+
+function collectRound(page) {
+  const ids = []
+  const { total } = page.data
+  assert.ok(Number.isInteger(total) && total > 0)
+  for (let i = 0; i < total; i++) {
+    assert.equal(page.data.stage, 'card')
+    ids.push(page.data.current.id)
+    page.next()
+  }
+  assert.equal(new Set(ids).size, total)
+  return ids
+}
+
+const switchToReal = page => page.switchMode(item({ mode: 'real' }))
+const browseLandmarks = async page => {
+  page.openLandmarks()
+  page.inputCity(field('上海'))
+  page.inputKeyword(field('中心广场'))
+  await page.searchLandmarks()
+}
+
+test('首次打开演示模式，抽完整轮、查看门店、再来一轮全程不用定位或请求后端', async t => {
+  const { page, calls } = openPage(t)
+  assert.equal(page.data.stage, 'home')
+  assert.equal(page.data.mode, 'demo')
+  await page.draw()
+  assert.equal(page.data.stage, 'card')
+  assert.ok(page.data.total >= 2)
+  const first = page.data.current
+  await page.openMap()
+  assert.equal(page.data.stage, 'demoMap')
+  assert.equal(page.data.current.id, first.id)
+  assert.equal(calls.maps.length, 0)
+  page.backToCard()
+  assert.equal(page.data.stage, 'card')
+  assert.equal(page.data.current.id, first.id)
+  collectRound(page)
+  assert.equal(page.data.stage, 'end')
+  await page.anotherRound()
+  assert.equal(page.data.stage, 'card')
+  assert.equal(calls.requests.length, 0)
+  assert.equal(calls.locations.length, 0)
+})
+
+test('选定示例地标后，离线位置图方向和直线距离与两点坐标吻合，可主动打开微信地图', async t => {
+  const { page, calls } = openPage(t)
+  page.openLandmarks()
+  page.inputCity(field('上海市'))
+  page.inputKeyword(field('人民广场'))
+  await page.searchLandmarks()
+  const center = page.data.candidates.find(point => point.id === 'demo-plaza')
+  assert.ok(center)
+  await page.chooseLandmark(item({ id: center.id }))
+  const count = page.data.total
+  assert.ok(count >= 2)
+  for (let index = 0; index < count; index++) {
+    const card = page.data.current
+    await page.openMap()
+    assert.equal(page.data.stage, 'demoMap')
+    const { centerX, centerY, placeX, placeY } = page.data.plot
+    for (const pct of [centerX, centerY, placeX, placeY]) {
+      assert.ok(Number.isFinite(pct) && pct >= 0 && pct <= 100)
+    }
+    // 将不足 800 米的经纬度差换算为当地东西、南北距离，独立复核卡片的距离和落点方向。
+    const east = (card.longitude - center.longitude) * 111195 * Math.cos(center.latitude * Math.PI / 180)
+    const north = (card.latitude - center.latitude) * 111195
+    assert.ok(Math.abs(Math.hypot(east, north) - card.distance) < 1)
+    if (Math.abs(east) > 4) assert.equal(Math.sign(placeX - centerX), Math.sign(east))
+    if (Math.abs(north) > 4) assert.equal(Math.sign(centerY - placeY), Math.sign(north))
+    if (index === count - 1) {
+      assert.equal(calls.maps.length, 0)
+      await page.openWeChatMap()
+      assert.equal(calls.maps.length, 1)
+      checkMap(card, calls.maps[0])
+    }
+    page.backToCard()
+    assert.equal(page.data.stage, 'card')
+    assert.equal(page.data.cardIndex, index + 1)
+    assert.equal(page.data.current.id, card.id)
+    page.next()
+  }
+  assert.equal(page.data.stage, 'end')
+  assert.equal(calls.requests.length, 0)
+  assert.equal(calls.locations.length, 0)
+})
+
+test('真实模式只在点击后定位，整轮换店共一次餐馆请求，地图打开当前卡片', async t => {
+  const { page, calls } = openPage(t)
+  switchToReal(page)
+  assert.equal(calls.locations.length, 0)
+  assert.equal(calls.requests.length, 0)
+  await Promise.all([page.draw(), page.draw()])
+  assert.equal(calls.locations.length, 1)
+  assert.equal(calls.locations[0].type, 'gcj02')
+  assert.equal(calls.requests.length, 1)
+  assert.ok(calls.requests[0].url.endsWith('/api/nearby'))
+  assert.deepEqual(calls.requests[0].data, position)
+  const { current } = page.data
+  await page.openMap()
+  checkMap(current, calls.maps[0])
+  assert.deepEqual(new Set(collectRound(page)), new Set(restaurants.map(r => r.id)))
+  assert.equal(page.data.stage, 'end')
+  assert.equal(calls.requests.length, 1)
+  await page.anotherRound()
+  assert.equal(calls.requests.length, 2)
+})
+
+for (const failure of ['getLocation:fail auth deny', 'getLocation:fail api scope is not declared']) {
+  test('定位失败可用同名地标继续抽店（' + failure + '）', async t => {
+    const { page, calls } = openPage(t, { locate: options => options.fail({ errMsg: failure }) })
+    switchToReal(page)
+    await page.draw()
+    assert.notEqual(page.data.stage, 'card')
+    assert.equal(calls.requests.length, 0)
+    await browseLandmarks(page)
+    assert.equal(page.data.stage, 'landmarks')
+    assert.deepEqual(page.data.candidates.map(c => [c.id, c.address]), landmarks.map(c => [c.id, c.address]))
+    assert.ok(calls.requests[0].url.endsWith('/api/landmarks'))
+    assert.deepEqual(calls.requests[0].data, { city: '上海', keyword: '中心广场' })
+    const selected = landmarks[1]
+    await page.chooseLandmark(item({ id: selected.id }))
+    assert.equal(page.data.stage, 'card')
+    assert.equal(calls.requests.length, 2)
+    assert.deepEqual(calls.requests[1].data, { latitude: selected.latitude, longitude: selected.longitude })
+    assert.equal(calls.locations.length, 1)
+  })
+}
+
+test('附近没有正餐时可改地标，手输入口不会请求设备位置', async t => {
+  const { page, calls } = openPage(t, {
+    request(options) {
+      options.success(response(options.url.includes('/api/landmarks') ? { landmarks } : { restaurants: [] }))
+    }
+  })
+  switchToReal(page)
+  await browseLandmarks(page)
+  await page.chooseLandmark(item({ id: landmarks[0].id }))
+  assert.equal(page.data.stage, 'empty')
+  page.openLandmarks()
+  assert.equal(page.data.stage, 'landmarks')
+  assert.equal(calls.locations.length, 0)
+})
+
+test('断网或服务端拒绝后均能重试，真实模式保持同一中心并只显示后端门店', async t => {
+  let attempts = 0
+  const { page, calls } = openPage(t, {
+    request(options) {
+      attempts++
+      if (attempts === 1) return options.fail({ errMsg: 'request:fail connection refused' })
+      if (attempts === 2) return options.success({ statusCode: 503, data: { error: { code: 'NO_KEY', message: '尚未配置地图 Key' } } })
+      options.success(response({ restaurants }))
+    }
+  })
+  switchToReal(page)
+  await page.draw()
+  assert.equal(page.data.stage, 'error')
+  await page.retry()
+  assert.equal(page.data.stage, 'error')
+  assert.match(JSON.stringify(page.data), /尚未配置地图 Key/)
+  await page.retry()
+  assert.equal(page.data.stage, 'card')
+  assert.equal(attempts, 3)
+  assert.equal(calls.locations.length, 1)
+  assert.ok(restaurants.some(r => r.id === page.data.current.id))
+})
+
+test('地标搜索网络失败或查无结果时，保留表单且可以改词再查', async t => {
+  let searches = 0
+  const { page, calls } = openPage(t, {
+    request(options) {
+      searches++
+      if (searches === 1) return options.fail({ errMsg: 'request:fail timeout' })
+      options.success(response({ landmarks: searches === 2 ? [] : landmarks }))
+    }
+  })
+  switchToReal(page)
+  await browseLandmarks(page)
+  assert.equal(page.data.stage, 'landmarks')
+  assert.ok(page.data.landmarkMessage)
+  await page.searchLandmarks()
+  assert.equal(page.data.stage, 'landmarks')
+  assert.ok(page.data.landmarkMessage)
+  assert.equal(page.data.candidates.length, 0)
+  page.inputKeyword(field('广场'))
+  await page.searchLandmarks()
+  assert.equal(page.data.candidates.length, 2)
+  assert.equal(calls.locations.length, 0)
+})
+
+test('真实模式直接打开微信地图，失败时可在原卡片重试', async t => {
+  let attempts = 0
+  const { page, calls } = openPage(t, {
+    map(options) {
+      if (++attempts === 1) return options.fail({ errMsg: 'openLocation:fail' })
+      options.success({})
+    }
+  })
+  switchToReal(page)
+  await page.draw()
+  const card = page.data.current
+  await page.openMap()
+  assert.equal(page.data.stage, 'card')
+  assert.ok(page.data.mapError)
+  await page.openMap()
+  assert.equal(calls.maps.length, 2)
+  checkMap(card, calls.maps[1])
+  assert.equal(page.data.current.id, card.id)
+  assert.equal(page.data.mapError, '')
+})
+
+test('从真实模式切回演示后，迟到的真实搜索结果不会覆盖演示卡片', async t => {
+  let resume
+  let signalRequest
+  const started = new Promise(resolve => { signalRequest = resolve })
+  const { page } = openPage(t, {
+    request(options) {
+      resume = () => options.success(response({ restaurants }))
+      signalRequest()
+    }
+  })
+  switchToReal(page)
+  const pending = page.draw()
+  await started
+  page.switchMode(item({ mode: 'demo' }))
+  await page.draw()
+  const demoId = page.data.current.id
+  resume()
+  await pending
+  assert.equal(page.data.mode, 'demo')
+  assert.equal(page.data.stage, 'card')
+  assert.equal(page.data.current.id, demoId)
+})
+
+test('首页 WXML 中抽店、换店、查看位置及故障恢复的事件均有实现', t => {
+  const template = fs.readFileSync(templatePath, 'utf8')
+  const { page } = openPage(t)
+  const bindings = [...template.matchAll(/(?:bind|catch):?(?:tap|input|confirm)\s*=\s*["'](\w+)["']/g)].map(m => m[1])
+  for (const handler of new Set(bindings)) assert.equal(typeof page[handler], 'function', handler)
+  for (const required of ['draw', 'next', 'openMap', 'openWeChatMap', 'backToCard', 'retry', 'openLandmarks', 'searchLandmarks', 'chooseLandmark', 'anotherRound', 'switchMode']) {
+    assert.ok(bindings.includes(required), '页面应提供可操作的入口 ' + required)
+  }
+  for (const label of ['帮我抽一家', '换一家', '就吃这家', '输入附近地标', '直线距离']) assert.ok(template.includes(label), label)
+})
+
+test('真实 Page 经本地 HTTP 后端完成地标选择到打开地图，上游仅用腾讯格式样本', async t => {
+  const { createServer } = require('../server')
+  const boundaries = []
+  const asPoi = point => ({
+    id: point.id, title: point.name, address: point.address,
+    location: { lat: point.latitude, lng: point.longitude }
+  })
+  const selected = landmarks[1]
+  const nearbyMeals = restaurants.map(point => ({
+    ...point, latitude: selected.latitude + point.distance / 111195, longitude: selected.longitude
+  }))
+  const mealPois = nearbyMeals.map(point => ({
+    ...asPoi(point), category: '美食:中餐厅', category_code: 101000, _distance: point.distance
+  }))
+  const backend = createServer({
+    key: 'test-only',
+    fetchImpl: async url => {
+      const boundary = url.searchParams.get('boundary')
+      boundaries.push(boundary)
+      const data = boundary.startsWith('region(') ? landmarks.map(asPoi) : mealPois
+      return Response.json({ status: 0, count: data.length, data })
+    }
+  })
+  await new Promise((resolve, reject) => backend.once('error', reject).listen(0, '127.0.0.1', resolve))
+  t.after(() => new Promise(resolve => backend.close(resolve)))
+  const { page } = openPage(t, {
+    async request(options) {
+      const url = new URL(options.url)
+      url.port = backend.address().port
+      url.hostname = '127.0.0.1'
+      url.search = new URLSearchParams(options.data)
+      try {
+        const result = await fetch(url)
+        options.success({ statusCode: result.status, data: await result.json() })
+      } catch (error) {
+        options.fail({ errMsg: error.message })
+      }
+    }
+  })
+  switchToReal(page)
+  await browseLandmarks(page)
+  assert.equal(page.data.candidates.length, 2)
+  await page.chooseLandmark(item({ id: landmarks[1].id }))
+  assert.equal(page.data.stage, 'card')
+  const card = page.data.current
+  const original = nearbyMeals.find(point => point.id === card.id)
+  assert.ok(original)
+  for (const field of ['name', 'address', 'category', 'distance', 'latitude', 'longitude']) {
+    assert.equal(card[field], original[field], field)
+  }
+  await page.openMap()
+  const seen = collectRound(page)
+  assert.equal(seen.length, restaurants.length)
+  assert.deepEqual(boundaries, ['region(上海,0)', 'nearby(31.19,121.4,800,0)'])
+})

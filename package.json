@@ -1,0 +1,11 @@
+{
+  "name": "nearby-meals",
+  "version": "1.0.0",
+  "private": true,
+  "description": "个人使用的附近正餐抽选小程序",
+  "scripts": {
+    "start": "node --env-file=server/.env server/index.js",
+    "test": "node --test"
+  },
+  "engines": {"node": ">=22"}
+}

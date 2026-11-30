@@ -1,0 +1,13 @@
+{
+  "description": "附近吃啥 · 个人学习原型",
+  "compileType": "miniprogram",
+  "miniprogramRoot": "miniprogram/",
+  "projectname": "附近吃啥",
+  "setting": {
+    "es6": true,
+    "postcss": true,
+    "minified": true,
+    "urlCheck": false,
+    "minifyWXML": true
+  }
+}
