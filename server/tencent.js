@@ -58,7 +58,10 @@ async function searchTencent(parameters, { key, sk }, fetchImpl) {
     const reason = serviceErrors.get(payload.status) || '地点搜索失败，请检查地图服务后重试'
     throw new ApiError(502, 'MAP_SERVICE', `腾讯地图（${payload.status}）：${reason}。`)
   }
-  if (Array.isArray(payload.data)) return payload.data
+  if (Array.isArray(payload.data)) {
+    if (payload.data.length === 0 || payload.data.some(normalizePlace)) return payload.data
+    throw new ApiError(502, 'MAP_RESPONSE', '腾讯地图返回的地点都缺少有效名称、编号或坐标，请稍后重试。')
+  }
   if (payload.count === 0 && payload.data == null) return []
   throw new ApiError(502, 'MAP_RESPONSE', '腾讯地图未返回地点列表，请稍后重试。')
 }

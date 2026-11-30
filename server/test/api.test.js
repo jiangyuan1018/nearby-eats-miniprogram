@@ -162,3 +162,17 @@ test('空结果、状态码、网络错误与格式错误分开处理，错误�
     assert.doesNotMatch(body.error.message, /test-only/)
   }
 })
+
+test('腾讯返回的整批地点都无法识别时应提示重试，能识别的非正餐仍是空结果', async t => {
+  const broken = [null, 42, { title: '没有位置' }]
+  const replies = [broken, broken, [...broken, poi()], [poi({ category: '美食:甜品', category_code: 102600 })]]
+  const api = await localProxy(t, () => Response.json({ status: 0, data: replies.shift() }))
+  for (const path of [nearby, '/api/landmarks?city=上海&keyword=广场']) {
+    const { body, status } = await api.get(path)
+    assert.equal(status, 502)
+    assert.equal(body.error.code, 'MAP_RESPONSE')
+    assert.match(body.error.message, /重试/)
+  }
+  assert.deepEqual((await api.get(nearby)).body.restaurants.map(item => item.name), ['甲记面馆'])
+  assert.deepEqual((await api.get(nearby)).body, { restaurants: [] })
+})
