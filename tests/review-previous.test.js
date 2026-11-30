@@ -126,3 +126,86 @@ for (const mode of ['demo', 'real']) {
     assert.equal(page.data.reviewingPrevious, false)
   })
 }
+
+function finishRound(page) {
+  while (page.data.cardIndex < page.data.total) page.next()
+  const last = page.data.current
+  page.next()
+  assert.equal(page.data.stage, 'end')
+  return last
+}
+
+for (const outcome of ['loading', 'empty', 'error']) {
+  test('再来一轮处于 ' + outcome + ' 时可回到末家，恢复不发请求，迟到结果不覆盖原卡', async t => {
+    const { page, calls } = launch(t, 'real')
+    await page.draw()
+    const last = finishRound(page)
+    let request
+    const handler = t.mock.method(global.wx, 'request', opts => { request = opts })
+    const pending = page.anotherRound()
+    assert.equal(page.data.stage, 'loading')
+    if (outcome === 'empty') request.success({ statusCode: 200, data: { restaurants: [] } })
+    if (outcome === 'error') request.fail({ errMsg: 'request:fail timeout' })
+    if (outcome !== 'loading') await pending
+    assert.equal(page.data.stage, outcome)
+    assert.equal(page.data.canResumeRound, true)
+    assert.equal(page.data.current, null)
+    page.resumeRound()
+    if (outcome === 'loading') {
+      request.success({ statusCode: 200, data: { restaurants: [{ ...last, id: 'late' }] } })
+      await pending
+    }
+    assert.deepEqual(page.data.current, last)
+    assert.equal(page.data.stage, 'card')
+    assert.equal(page.data.sourceLabel, '当前位置')
+    assert.equal(page.data.cardIndex, page.data.total)
+    assert.equal(handler.mock.callCount(), 1)
+    assert.equal(calls.locations, 1)
+  })
+}
+
+test('改搜其他地标失败能恢复原末家；主动重试沿用新地标，成功后只恢复新一轮', async t => {
+  const { page } = launch(t, 'real')
+  await page.draw()
+  const oldLast = finishRound(page)
+  const target = { id: 'east', name: '中央公园', address: '北门', latitude: 30.5, longitude: 120.2 }
+  const newMeal = { ...restaurants[0], id: 'new', name: '新位置餐厅' }
+  const nearby = []
+  t.mock.method(global.wx, 'request', options => {
+    if (options.url.endsWith('/api/landmarks')) {
+      options.success({ statusCode: 200, data: { landmarks: [target] } })
+    } else {
+      nearby.push(options)
+      if (nearby.length === 3) options.success({ statusCode: 200, data: { restaurants: [newMeal] } })
+      else options.fail({ errMsg: 'request:fail timeout' })
+    }
+  })
+  async function changeArea() {
+    page.openLandmarks()
+    page.inputCity({ detail: { value: '上海' } })
+    page.inputKeyword({ detail: { value: target.name } })
+    await page.searchLandmarks()
+    await page.chooseLandmark({ currentTarget: { dataset: { id: target.id } } })
+  }
+  await changeArea()
+  assert.equal(page.data.sourceLabel, target.name)
+  page.resumeRound()
+  assert.deepEqual(page.data.current, oldLast)
+  assert.equal(page.data.sourceLabel, '当前位置')
+  assert.equal(page.data.sourceLandmark, null)
+  assert.equal(nearby.length, 1)
+  page.next()
+  await changeArea()
+  assert.equal(page.data.stage, 'error')
+  await page.retry()
+  assert.equal(page.data.stage, 'card')
+  assert.equal(page.data.current.id, newMeal.id)
+  assert.equal(page.data.total, 1)
+  finishRound(page)
+  await page.anotherRound()
+  page.resumeRound()
+  assert.equal(page.data.current.id, newMeal.id)
+  assert.equal(page.data.sourceLabel, target.name)
+  assert.equal(page.data.sourceLandmark.id, target.id)
+  assert.deepEqual(nearby.map(call => call.data), Array(4).fill({ latitude: target.latitude, longitude: target.longitude }))
+})

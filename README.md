@@ -35,7 +35,7 @@
 
 **Mac 上生成私人预览码**也可用 `npm run preview`。把自己 AppID 填入项目根目录 `project.private.config.json` 的顶层 `appid` 字段，保留已有字段。先启动 `npm run phone`，再从同一项目目录的第二个终端运行预览命令。成功后在「下载 → 附近吃啥预览」打开新生成的 PNG 扫码。若检测到唯一可用的电脑局域网地址，预览包会预填。手机先前保存的地址优先。自定义端口、多网卡或换 Wi-Fi 时，可在「连接设置」手动更新。遇到 `INVALID_LOGIN / access_token expired`，在**电脑的微信开发者工具**选「切换账号」，用本人微信扫码，再运行预览命令。[微信命令行预览](https://developers.weixin.qq.com/miniprogram/dev/devtools/cli.html)
 
-**手机连不上**时，核对电脑服务仍在运行，手机填写的是电脑局域网 IP。手机与电脑须处于可互访的同一网段，检查访客网络隔离、手机的微信本地网络权限和电脑防火墙。多张网卡时，可在 `server/.env` 设置 `HOST` 为电脑当前 Wi-Fi 的局域网 IPv4，再运行 `npm run phone`。电脑睡眠或关闭后端期间，演示仍可使用。[微信局域网通信](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/mDNS.html)
+**手机连不上**时，核对电脑服务仍在运行，手机填写的是电脑局域网 IP。手机与电脑须处于可互访的同一网段，检查访客网络隔离、手机的微信本地网络权限和电脑防火墙。多张网卡时，可在 `server/.env` 设置 `HOST` 为电脑当前 Wi-Fi 的局域网 IPv4，再运行 `npm run phone`。离开 Wi-Fi 后，只要小程序还保留当前页面，已抽到的这一轮仍能换店和回看。新搜索需要重新连上电脑。微信地图底图和导航取决于手机网络。[微信局域网通信](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/mDNS.html)
 
 ## 验证
 

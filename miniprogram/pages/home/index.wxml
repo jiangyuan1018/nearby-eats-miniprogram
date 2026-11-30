@@ -39,7 +39,7 @@
       </view>
     </view>
     <view class="ticket-main">
-      <view class="hero-title">这顿，吃什么？</view>
+      <view class="hero-title" aria-role="heading" aria-level="1">这顿，吃什么？</view>
       <view wx:if="{{mode === 'demo'}}" class="body-copy">从上海人民广场附近的示例餐馆里抽一家，无需定位。</view>
       <view wx:else class="body-copy">点击后获取你的位置，从附近 800 米内抽一家适合吃正餐的店。</view>
     </view>
@@ -55,7 +55,7 @@
         <view class="round-counter">{{reviewingPrevious ? '回看第' : '本轮第'}} <text class="counter-number">{{reviewingPrevious ? cardIndex - 1 : cardIndex}}</text> / {{total}} 家</view>
         <view wx:if="{{mode === 'demo'}}" class="sample">示例餐馆</view>
       </view>
-      <view class="restaurant-name">{{current.name}}</view>
+      <view class="restaurant-name" aria-role="heading" aria-level="1">{{current.name}}</view>
       <view class="facts">
         <text class="food-category">{{current.category || '类别未提供'}}</text>
         <text class="distance">直线距离 {{current.distance}} 米</text>
@@ -88,7 +88,7 @@
   <view wx:elif="{{stage === 'demoMap' && current}}" class="ticket reveal">
     <view class="offline-main">
       <view class="card-top">
-        <view class="state-title">门店位置</view>
+        <view class="state-title" aria-role="heading" aria-level="1">门店位置</view>
         <view class="sample">离线示意</view>
       </view>
       <view class="plot-grid" aria-hidden="true">
@@ -123,7 +123,7 @@
         <button class="back-link" hover-class="pressed" aria-label="返回上一页" bindtap="closeLandmarks">‹ 返回</button>
         <button wx:if="{{mode === 'real'}}" class="back-link" hover-class="pressed" bindtap="useCurrentLocation">使用当前位置</button>
       </view>
-      <view class="state-title">输入附近地标</view>
+      <view class="state-title" aria-role="heading" aria-level="1">输入附近地标</view>
       <view class="body-copy">{{mode === 'demo' ? '试试「上海市」的「人民广场」，从示例结果中选择位置。' : '选一个地铁站、商场或写字楼，从它附近 800 米内抽店。'}}</view>
       <view class="field">
         <label for="landmark-city" class="field-label">所在城市</label>
@@ -161,18 +161,18 @@
         <view class="mini-plate"><view class="plate-middle"></view></view>
       </view>
       <block wx:if="{{stage === 'loading'}}">
-        <view class="state-title">{{loadingText || '正在找附近的店'}}</view>
+        <view class="state-title" aria-role="heading" aria-level="1">{{loadingText || '正在找附近的店'}}</view>
       </block>
       <block wx:elif="{{stage === 'end'}}">
-        <view class="state-title">这轮抽完了</view>
+        <view class="state-title" aria-role="heading" aria-level="1">这轮抽完了</view>
         <view class="body-copy">本轮的 {{total}} 家都看过了。可以在同一个位置再抽一轮，也可以换个地标。</view>
       </block>
       <block wx:elif="{{stage === 'empty'}}">
-        <view class="state-title">附近没找到合适的店</view>
+        <view class="state-title" aria-role="heading" aria-level="1">附近没找到合适的店</view>
         <view class="body-copy">这次在{{sourceLabel}}周边 800 米内没搜到合适的正餐馆。换个地标再试试。</view>
       </block>
       <block wx:elif="{{stage === 'error'}}">
-        <view class="state-title">{{errorTitle || '这次没抽到'}}</view>
+        <view class="state-title" aria-role="heading" aria-level="1">{{errorTitle || '这次没抽到'}}</view>
         <view class="body-copy">{{errorMessage}}</view>
       </block>
     </view>
@@ -187,7 +187,7 @@
         </view>
         <button wx:elif="{{stage === 'error'}}" class="btn btn-primary" hover-class="pressed" bindtap="retry">{{retryLabel || '重新搜索'}}</button>
         <button wx:if="{{stage === 'end'}}" class="text-action" hover-class="pressed" bindtap="backToCurrent">回看最后一家</button>
-        <button wx:elif="{{canResumeRound}}" class="text-action" hover-class="pressed" bindtap="resumeRound">回到刚才的店</button>
+        <button wx:elif="{{canResumeRound}}" class="text-action" hover-class="pressed" bindtap="resumeRound">{{current ? '回到刚才的店' : '回看最后一家'}}</button>
       </view>
     </block>
   </view>

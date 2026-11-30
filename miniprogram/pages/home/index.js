@@ -95,7 +95,7 @@ Page({
     this.setData({
       stage: 'loading', loadingText: '正在获取当前位置…',
       sourceLandmark: null,
-      canResumeRound: Boolean(this.data.current), locationFailed: false, searching: false
+      canResumeRound: this.deck.length > 0, locationFailed: false, searching: false
     })
     try {
       const center = await maps.locate()
@@ -122,7 +122,7 @@ Page({
       sourceLabel: center.name,
       sourceLandmark: this.data.mode === 'real' && center.kind === 'landmark' ? center : null,
       loadingText: '正在找附近的餐馆…',
-      canResumeRound: Boolean(this.data.current),
+      canResumeRound: this.deck.length > 0,
       locationFailed: false,
       mapError: ''
     })
@@ -150,12 +150,13 @@ Page({
   },
 
   resumeRound() {
-    if (!this.data.current || !this.center ||
+    if (!this.deck.length || !this.center ||
       !['landmarks', 'loading', 'empty', 'error'].includes(this.data.stage)) return
     this.version++
     this.pendingCenter = null
     this.setData({
-      stage: 'card', sourceLabel: this.center.name, canResumeRound: false,
+      stage: 'card', current: this.data.current || this.deck[this.data.cardIndex - 1],
+      sourceLabel: this.center.name, canResumeRound: false,
       sourceLandmark: this.center.kind === 'landmark' ? this.center : null,
       locationFailed: false, searching: false, mapError: ''
     })
