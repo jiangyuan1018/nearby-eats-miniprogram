@@ -118,3 +118,39 @@ test('损坏的本机设置回到默认地址，离开页面后不会保存迟�
   await check
   assert.equal(page.data.connected, false)
 })
+
+test('手机连回环地址或请求被域名校验拦截时能找到正确的电脑地址并重试', async t => {
+  let saved
+  const pending = []
+  const page = openSettings(t, {
+    getStorageSync: () => saved,
+    setStorageSync: (_, value) => { saved = value },
+    request: request => pending.push(request)
+  })
+  const first = page.checkAndSave()
+  pending.shift().fail({ errMsg: 'request:fail timeout' })
+  await first
+  assert.match(page.data.message, /超时/)
+  assert.match(page.data.message, /npm run phone/)
+  assert.equal(saved, undefined)
+
+  edit(page, '192.168.1.25:3000')
+  const blocked = page.checkAndSave()
+  pending.shift().fail({ errMsg: 'request:fail url not in domain list' })
+  await blocked
+  assert.match(page.data.message, /电脑模拟器.*本地设置/)
+  assert.match(page.data.message, /手机.*同一网段/)
+  assert.equal(saved, undefined)
+
+  const disconnected = page.checkAndSave()
+  pending.shift().fail()
+  await disconnected
+  assert.match(page.data.message, /连不上本地服务/)
+  assert.equal(page.data.checking, false)
+
+  const retry = page.checkAndSave()
+  pending.shift().success({ statusCode: 200, data: { service: 'nearby-meals', keyConfigured: true } })
+  await retry
+  assert.equal(saved, 'http://192.168.1.25:3000')
+  assert.equal(page.data.connected, true)
+})

@@ -1,33 +1,35 @@
 const { currentAddress } = require('./connection')
 
-function request(path, data, apiBase = currentAddress()) {
-  return new Promise((resolve, reject) => {
-    wx.request({
-      url: apiBase + path,
-      method: 'GET',
-      timeout: 12000,
-      data,
-      success(response) {
-        const body = response.data
-        if (response.statusCode === 200) {
-          resolve(body)
-        } else {
-          const message = body && body.error && body.error.message
-          reject(new Error(message || ('本地服务返回异常（HTTP ' + response.statusCode + '），请检查服务地址后重试。')))
-        }
-      },
-      fail(error) {
-        const reason = String(error.errMsg || '')
-        if (/domain|url not in/i.test(reason)) {
-          reject(new Error('请求被微信的域名校验拦截。请检查开发者工具的本地设置或手机调试开关。'))
-        } else if (/timeout/i.test(reason)) {
-          reject(new Error('连接本地服务超时。请确认后端已启动，并检查网络后重试。'))
-        } else {
-          reject(new Error('连不上本地服务。请确认后端已启动、地址正确；手机和电脑需连接同一 Wi-Fi。'))
-        }
-      }
+async function request(path, data, apiBase = currentAddress()) {
+  let response
+  try {
+    response = await new Promise((resolve, reject) => {
+      wx.request({
+        url: apiBase + path,
+        method: 'GET',
+        timeout: 12000,
+        data,
+        success: resolve,
+        fail: reject
+      })
     })
-  })
+  } catch (error) {
+    const reason = String(error && (error.errMsg || error.message) || '')
+    if (/domain|url not in/i.test(reason)) {
+      throw new Error('请求被微信的域名校验拦截。电脑模拟器请检查「详情 → 本地设置」中的域名校验。手机端请填写同一网段内电脑的局域网地址。')
+    }
+    const message = /timeout/i.test(reason) ? '连接本地服务超时。' : '连不上本地服务。'
+    const advice = /^http:\/\/(?:localhost(?=[:/]|$)|127\.)/i.test(apiBase)
+      ? '电脑模拟器请确认 npm start 已启动。这个地址在手机上指向手机本身，请在「连接设置」填入 npm run phone 显示的电脑地址。'
+      : '请确认电脑后端已启动、地址正确，并让手机和电脑连接同一 Wi-Fi。'
+    throw new Error(message + advice)
+  }
+  if (!response || !Number.isInteger(response.statusCode)) {
+    throw new Error('本地服务返回的数据格式有误，请检查连接设置后重试。')
+  }
+  if (response.statusCode === 200) return response.data
+  const message = response.data && response.data.error && response.data.error.message
+  throw new Error(message || ('本地服务返回异常（HTTP ' + response.statusCode + '），请检查服务地址后重试。'))
 }
 
 // 仅在定位失败后识别系统级原因。较旧客户端可能没有这些只读接口。
