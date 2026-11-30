@@ -127,3 +127,72 @@ test('用户开启系统定位并主动重试后，可以按新坐标继续抽�
   assert.equal(stats.requests.length, 1)
   assert.deepEqual(stats.requests[0].data, { latitude: 32, longitude: 122 })
 })
+
+test('只在明确拒绝且 scope.userLocation 为 false 时提供原生设置入口，设置返回不会自行定位', async t => {
+  let accepted = false
+  const { page, stats } = launch(t, {
+    getLocation(options) {
+      if (accepted) options.success({ latitude: 31, longitude: 121 })
+      else options.fail({ errno: 103, errMsg: 'getLocation:fail' })
+    },
+    getSetting: options => options.success({ authSetting: { 'scope.userLocation': false } }),
+    canIUse: capability => capability === 'button.open-type.openSetting'
+  })
+  await page.draw()
+  assert.equal(page.data.showLocationSettings, true)
+  assert.equal(page.data.locationFailed, true)
+  const template = require('node:fs').readFileSync(require('node:path').join(__dirname, '../miniprogram/pages/home/index.wxml'), 'utf8')
+  const button = template.match(/<button\b[^>]*open-type="openSetting"[^>]*>更改定位授权<\/button>/)?.[0]
+  assert.ok(button)
+  assert.match(button, /wx:if="{{showLocationSettings}}"/)
+  assert.doesNotMatch(button, /bind|catch/, '设置按钮只触发原生设置页')
+  accepted = true
+  page.onShow?.()
+  assert.equal(stats.locations, 1)
+  assert.equal(stats.requests.length, 0)
+  await page.retry()
+  assert.equal(stats.locations, 2)
+  assert.equal(page.data.stage, 'card')
+  assert.equal(page.data.showLocationSettings, false)
+})
+
+test('系统、隐私、接口资格、未确认 scope 或不支持原生按钮时保留已有地标与重试路径', async t => {
+  const reported = (errno, errMsg) => options => options.fail({ errno, errMsg })
+  const confirmed = options => options.success({ authSetting: { 'scope.userLocation': false } })
+  for (const options of [
+    { getLocation: reported(101102, 'getLocation:fail') },
+    { getLocation: reported(3, 'getLocation:fail') },
+    { getLocation: reported(102, 'getLocation:fail auth deny') },
+    { getLocation: reported(104, 'getLocation:fail jsapi user authorize canceled') },
+    { getLocation: denied, getSystemSetting: () => ({ locationEnabled: false }) },
+    { getLocation: denied, getAppAuthorizeSetting: () => ({ locationAuthorized: 'denied' }) },
+    { getLocation: denied, getSetting: options => options.success({ authSetting: {} }) },
+    { getLocation: denied, getSetting: options => options.success({ authSetting: { 'scope.userLocation': true } }) },
+    { getLocation: denied, getSetting: options => options.fail({ errMsg: 'getSetting:fail' }) },
+    { getLocation: denied, canIUse: () => false }
+  ]) {
+    const { page, stats } = launch(t, { getSetting: confirmed, canIUse: () => true, ...options })
+    await page.draw()
+    assert.equal(page.data.showLocationSettings, false)
+    assert.equal(page.data.stage, 'error')
+    page.openLandmarks()
+    assert.equal(page.data.stage, 'landmarks')
+    assert.equal(stats.locations, 1)
+  }
+})
+
+test('用户已离开定位错误页时，迟到的 scope 确认不再显示设置', async t => {
+  let deliver
+  const { page } = launch(t, {
+    getLocation: denied, canIUse: () => true,
+    getSetting(options) { deliver = () => options.success({ authSetting: { 'scope.userLocation': false } }) }
+  })
+  const first = page.draw()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(page.data.stage, 'error', '读取设置期间地标入口立即可用')
+  page.openLandmarks()
+  deliver()
+  await first
+  assert.equal(page.data.stage, 'landmarks')
+  assert.equal(page.data.showLocationSettings, false)
+})

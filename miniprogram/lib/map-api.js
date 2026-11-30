@@ -39,27 +39,42 @@ function readLocationSetting(method, field) {
   }
 }
 
-function locationFailureMessage(error) {
+function locationFailure(error) {
   const reason = String(error && (error.errMsg || error.message) || '')
-  if (Number(error && error.errno) === 101102 || /\bprivacy permission is not authorized\b/i.test(reason)) {
-    return '尚未同意小程序隐私保护指引。可以直接输入附近地标，也可以在 10 秒后点「重新定位」，在微信弹窗中阅读并选择是否同意。'
+  const errno = Number(error && error.errno)
+  if (errno === 101102 || /\bprivacy permission is not authorized\b/i.test(reason)) {
+    return new Error('尚未同意小程序隐私保护指引。可以直接输入附近地标，也可以在 10 秒后点「重新定位」，在微信弹窗中阅读并选择是否同意。')
   }
   if (readLocationSetting('getSystemSetting', 'locationEnabled') === false) {
-    return '手机的定位服务已关闭。可以在系统设置中开启定位服务后重试，或直接输入附近地标。'
+    return new Error('手机的定位服务已关闭。可以在系统设置中开启定位服务后重试，或直接输入附近地标。')
   }
-  if (readLocationSetting('getAppAuthorizeSetting', 'locationAuthorized') === 'denied') {
-    return '系统未允许微信使用定位。可以在手机系统设置中允许微信访问位置，或直接输入附近地标。'
+  if (errno === 3 || readLocationSetting('getAppAuthorizeSetting', 'locationAuthorized') === 'denied') {
+    return new Error('系统未允许微信使用定位。可以在手机系统设置中允许微信访问位置，或直接输入附近地标。')
   }
-  if (/auth deny|auth denied|user deny|denied by user/i.test(reason)) {
-    return '位置授权未开启。可以直接输入地标，或在微信设置里允许定位后重试。'
+  if (errno === 103 || /auth deny|auth denied|user deny|denied by user/i.test(reason)) {
+    const failure = new Error('位置授权未开启。可以直接输入地标，或在微信设置里允许定位后重试。')
+    const legacyDenial = error && error.errno == null && /^getLocation:fail[:\s]+(?:auth deny|auth denied|user deny|denied by user)$/i.test(reason.trim())
+    if (errno === 103 || legacyDenial) failure.code = 'LOCATION_SCOPE_DENIED'
+    return failure
   }
   if (/permission|authorize|auth|scope|declare|privacy|requiredPrivateInfos|api scope/i.test(reason)) {
-    return '当前小程序暂时无法使用定位接口。可以输入附近地标继续。'
+    return new Error('当前小程序暂时无法使用定位接口。可以输入附近地标继续。')
   }
   if (/gps|system|location service/i.test(reason)) {
-    return '设备定位服务不可用。请检查系统定位设置，或输入附近地标。'
+    return new Error('设备定位服务不可用。请检查系统定位设置，或输入附近地标。')
   }
-  return '微信未能取得当前位置。可以重试，或输入附近地标继续。'
+  return new Error('微信未能取得当前位置。可以重试，或输入附近地标继续。')
+}
+
+function canChangeLocationScope() {
+  return new Promise(resolve => {
+    if (typeof wx.canIUse !== 'function' || !wx.canIUse('button.open-type.openSetting') ||
+        typeof wx.getSetting !== 'function') return resolve(false)
+    wx.getSetting({
+      success: result => resolve(Boolean(result && result.authSetting && result.authSetting['scope.userLocation'] === false)),
+      fail: () => resolve(false)
+    })
+  }).catch(() => false)
 }
 
 async function locate() {
@@ -72,7 +87,7 @@ async function locate() {
       wx.getLocation({ type: 'gcj02', success: resolve, fail: reject })
     })
   } catch (error) {
-    throw new Error(locationFailureMessage(error))
+    throw locationFailure(error)
   }
   const { latitude, longitude } = point || {}
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
@@ -98,6 +113,7 @@ async function checkConnection(address) {
 
 module.exports = {
   locate,
+  canChangeLocationScope,
   checkConnection,
   landmarks: (city, keyword) => requestPlaces('/api/landmarks', { city, keyword }, 'landmarks'),
   nearby: ({ latitude, longitude }) => requestPlaces('/api/nearby', { latitude, longitude }, 'restaurants')

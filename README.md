@@ -23,7 +23,7 @@
 3. 保存后运行 `npm start` 并保持终端打开。默认地址为 `http://127.0.0.1:3000`。无需安装 npm 依赖。修改后端配置后，按 Ctrl+C 停止服务，再运行 `npm start`。
 4. 开发者工具「详情 → 本地设置」勾选「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」。小程序中点 **真实模式 → 输入附近地标**，例如搜索「上海市 / 人民广场地铁站」，按地址选中正确的地标，就能抽到附近餐馆。选错同名地标时，返回地标页可直接改选另一条地址。「连接设置 → 检测并使用」可单独检查后端连接，不消耗地点搜索额度。[微信网络说明](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html)
 
-**当前位置**只在主动点「帮我抽一家」或「使用当前位置」后获取。要使用设备定位，在微信公众平台的开发管理中查看当前账号的服务类目和 `wx.getLocation` 接口权限，并填写「用户隐私保护指引」。模拟器使用模拟位置。拒绝定位或账号暂时无法开通时，点「输入附近地标」即可继续。常去的地标可点「设为常用地标」，下次打开在它下面点「在这里抽一家」。已经开始抽店时，也可从「输入附近地标」切回常用地标。[定位接口和开放类目](https://developers.weixin.qq.com/miniprogram/dev/api/location/wx.getLocation.html) · [隐私指引](https://developers.weixin.qq.com/miniprogram/dev/framework/user-privacy/PrivacyAuthorize.html)
+**当前位置**只在主动点「帮我抽一家」或「使用当前位置」后获取。要使用设备定位，在微信公众平台的开发管理中查看当前账号的服务类目和 `wx.getLocation` 接口权限，并填写「用户隐私保护指引」。模拟器使用模拟位置。拒绝定位或账号暂时无法开通时，点「输入附近地标」即可继续。若页面提供「更改定位授权」，可从这里打开微信设置，返回后点「重新定位」。常去的地标可点「设为常用地标」，下次打开在它下面点「在这里抽一家」。已经开始抽店时，也可从「输入附近地标」切回常用地标。[定位接口和开放类目](https://developers.weixin.qq.com/miniprogram/dev/api/location/wx.getLocation.html) · [隐私指引](https://developers.weixin.qq.com/miniprogram/dev/framework/user-privacy/PrivacyAuthorize.html)
 
 ## 3. 用自己的手机体验
 

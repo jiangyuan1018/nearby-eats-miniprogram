@@ -188,10 +188,13 @@
       <view class="action-area">
         <button wx:if="{{stage === 'end'}}" class="btn btn-primary" hover-class="pressed" bindtap="anotherRound">再来一轮</button>
         <button wx:elif="{{stage === 'empty'}}" class="btn btn-primary" hover-class="pressed" bindtap="openLandmarks">换个地标</button>
-        <view wx:elif="{{stage === 'error' && locationFailed}}" class="card-actions">
-          <button class="btn btn-primary" hover-class="pressed" bindtap="openLandmarks">输入附近地标</button>
-          <button class="btn btn-secondary" hover-class="pressed" bindtap="retry">重新定位</button>
-        </view>
+        <block wx:elif="{{stage === 'error' && locationFailed}}">
+          <view class="card-actions">
+            <button class="btn btn-primary" hover-class="pressed" bindtap="openLandmarks">输入附近地标</button>
+            <button class="btn btn-secondary" hover-class="pressed" bindtap="retry">重新定位</button>
+          </view>
+          <button wx:if="{{showLocationSettings}}" class="text-action" hover-class="pressed" open-type="openSetting">更改定位授权</button>
+        </block>
         <button wx:elif="{{stage === 'error'}}" class="btn btn-primary" hover-class="pressed" bindtap="retry">{{retryLabel || '重新搜索'}}</button>
         <button wx:if="{{stage === 'end'}}" class="text-action" hover-class="pressed" bindtap="backToCurrent">回看最后一家</button>
         <button wx:elif="{{canResumeRound}}" class="text-action" hover-class="pressed" bindtap="resumeRound">{{current ? '回到刚才的店' : '回看最后一家'}}</button>

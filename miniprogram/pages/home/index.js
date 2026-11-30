@@ -13,6 +13,7 @@ function initialData(mode) {
     total: 0,
     canResumeRound: false,
     locationFailed: false,
+    showLocationSettings: false,
     loadingText: '',
     errorTitle: '',
     errorMessage: '',
@@ -93,7 +94,7 @@ Page({
     this.pendingCenter = null
     this.setData({
       stage: 'loading', loadingText: '正在获取当前位置…',
-      sourceLandmark: null,
+      sourceLandmark: null, showLocationSettings: false,
       canResumeRound: this.deck.length > 0, locationFailed: false, searching: false
     })
     try {
@@ -108,6 +109,9 @@ Page({
           errorMessage: error.message,
           retryLabel: '重新定位'
         })
+        if (error.code === 'LOCATION_SCOPE_DENIED' && await maps.canChangeLocationScope() && this.version === version) {
+          this.setData({ showLocationSettings: true, errorMessage: '位置授权未开启。可以直接输入地标，或更改授权后点「重新定位」。' })
+        }
       }
     }
   },
