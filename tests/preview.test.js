@@ -14,6 +14,7 @@ function fixture(t, behavior) {
   t.after(() => fs.rmSync(base, { recursive: true, force: true }))
   const projectRoot = path.join(base, 'repo')
   const outputDir = path.join(base, 'Downloads', '附近吃啥预览')
+  const project = path.join(base, 'Library', 'Application Support', '附近吃啥', '私人预览项目')
   fs.mkdirSync(path.join(projectRoot, 'miniprogram'), { recursive: true })
   fs.mkdirSync(path.join(projectRoot, 'server'))
   fs.writeFileSync(path.join(projectRoot, 'server', '.env'), 'SERVER_ONLY_TEST_VALUE=should-stay-local')
@@ -32,7 +33,8 @@ const path = require('node:path')
 const assert = require('node:assert/strict')
 const [command, option, project, formatArg, format, outputArg, pending, ...extra] = process.argv.slice(2)
 assert.deepEqual([command, option, formatArg, format, outputArg, ...extra], ['preview', '--project', '--qr-format', 'image', '--qr-output'])
-assert.deepEqual(fs.readdirSync(project).sort(), ['miniprogram', 'project.config.json'])
+assert.equal(fs.existsSync(path.join(project, 'server')), false)
+assert.equal(fs.existsSync(path.join(project, '.env')), false)
 const cfg = JSON.parse(fs.readFileSync(path.join(project, 'project.config.json')))
 assert.equal(cfg.appid, '${appid}')
 assert.deepEqual(cfg.setting, { es6: true })
@@ -40,10 +42,10 @@ assert.equal(fs.readFileSync(path.join(project, 'miniprogram/app.js'), 'utf8'), 
 const png = Buffer.from('${png.toString('base64')}', 'base64')
 ${behavior}
 `, { mode: 0o700 })
-  return { base, projectRoot, outputDir, cli, interfaces: () => ({}) }
+  return { base, projectRoot, outputDir, project, cli, interfaces: () => ({}) }
 }
 
-test('npm run preview 使用私有 AppID 打包独立客户端，生成新 PNG 并清理临时副本', t => {
+test('npm run preview 使用私有 AppID 打包独立客户端，生成新 PNG 并清理临时二维码', t => {
   const f = fixture(t, "fs.writeFileSync(pending, png); console.log('unshared-qr-output')")
   // 在测试仓库里用原样的入口和 npm script 执行，下载目录映射到本次临时目录。
   fs.mkdirSync(path.join(f.projectRoot, 'tools'))
@@ -145,3 +147,61 @@ for (const scenario of [
     assert.equal(probes, scenario.probes)
   })
 }
+
+test('连续两次让 CLI 使用同一目录，客户端新增、修改、删除均生效且保留专用目录的其他文件', async t => {
+  const f = fixture(t, `
+const file = name => path.join(project, 'miniprogram', name)
+const record = {
+  project, current: fs.readFileSync(file('revision.txt'), 'utf8'),
+  old: fs.existsSync(file('old.js')), added: fs.existsSync(file('added.js'))
+}
+fs.appendFileSync(path.join(__dirname, 'runs.jsonl'), JSON.stringify(record) + '\\n')
+fs.writeFileSync(pending, png)
+`)
+  const src = path.join(f.projectRoot, 'miniprogram')
+  fs.writeFileSync(path.join(src, 'old.js'), '// 旧模块')
+  fs.writeFileSync(path.join(src, 'revision.txt'), 'first')
+  await preview(f)
+  const project = fs.realpathSync(f.project)
+  fs.writeFileSync(path.join(project, 'notes.txt'), '用户笔记')
+  fs.writeFileSync(path.join(project, 'project.private.config.json'), '{"localSettings":true}')
+  fs.unlinkSync(path.join(src, 'old.js'))
+  fs.writeFileSync(path.join(src, 'revision.txt'), 'second')
+  fs.writeFileSync(path.join(src, 'added.js'), '// 新模块')
+  await preview(f)
+  const runs = fs.readFileSync(path.join(f.base, 'runs.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
+  assert.deepEqual(runs, [
+    { project, current: 'first', old: true, added: false },
+    { project, current: 'second', old: false, added: true }
+  ])
+  assert.equal(fs.readFileSync(path.join(project, 'notes.txt'), 'utf8'), '用户笔记')
+  assert.equal(fs.readFileSync(path.join(project, 'project.private.config.json'), 'utf8'), '{"localSettings":true}')
+  assert.deepEqual(fs.readdirSync(f.outputDir), ['附近吃啥-开发预览.png'])
+})
+
+test('并发生成不会在另一条命令使用专用目录时改写项目', async t => {
+  const f = fixture(t, 'fs.writeFileSync(pending, png)')
+  let finishProbe
+  const first = preview({ ...f, interfaces: exampleNetwork, fetchStatus: () => new Promise(resolve => { finishProbe = resolve }) })
+  try {
+    assert.equal(typeof finishProbe, 'function')
+    await assert.rejects(preview(f), /项目正在使用中/)
+  } finally {
+    finishProbe?.(Response.json({ service: 'nearby-meals', keyConfigured: true }))
+    await first
+  }
+  assert.deepEqual(fs.readdirSync(f.outputDir), ['附近吃啥-开发预览.png'])
+})
+
+test('CLI 等待超时提示打开稳定目录并确认项目信任', async t => {
+  const f = fixture(t, 'setTimeout(() => {}, 10000)')
+  await assert.rejects(preview({ ...f, timeout: 100 }), error => {
+    assert.match(error.message, /信任并运行/)
+    assert.match(error.message, /npm run preview/)
+    assert.ok(error.message.includes(fs.realpathSync(f.project)))
+    assert.doesNotMatch(error.message, /凭证|失效/)
+    return true
+  })
+  assert.deepEqual(fs.readdirSync(f.outputDir), [])
+  assert.ok(fs.existsSync(path.join(f.project, 'miniprogram/app.js')))
+})

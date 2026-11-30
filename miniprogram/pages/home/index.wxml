@@ -125,6 +125,13 @@
       </view>
       <view class="state-title" aria-role="heading" aria-level="1">输入附近地标</view>
       <view class="body-copy">{{mode === 'demo' ? '试试「上海市」的「人民广场」，从示例结果中选择位置。' : '选一个地铁站、商场或写字楼，从它附近 800 米内抽店。'}}</view>
+      <button wx:if="{{mode === 'real' && savedLandmark}}" class="candidate" hover-class="row-pressed" bindtap="drawAtSavedLandmark">
+        <view class="candidate-copy">
+          <view class="candidate-name">在「{{savedLandmark.name}}」附近抽店</view>
+          <view class="candidate-address">常用地标 · {{savedLandmark.city}} · {{savedLandmark.address || ('纬度 ' + savedLandmark.latitude + ' · 经度 ' + savedLandmark.longitude)}}</view>
+        </view>
+        <view class="chevron" aria-hidden="true"></view>
+      </button>
       <view class="field">
         <label for="landmark-city" class="field-label">所在城市</label>
         <input id="landmark-city" class="input" value="{{city}}" placeholder="例如 上海市"

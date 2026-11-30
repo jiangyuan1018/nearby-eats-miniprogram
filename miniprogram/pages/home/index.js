@@ -313,7 +313,9 @@ Page({
 
   drawAtSavedLandmark() {
     const { mode, stage, savedLandmark } = this.data
-    if (mode === 'real' && stage === 'home' && savedLandmark) return this.loadRound(savedLandmark)
+    if (mode === 'real' && ['home', 'landmarks'].includes(stage) && savedLandmark) {
+      return this.loadRound(savedLandmark)
+    }
   },
 
   saveLandmark() {

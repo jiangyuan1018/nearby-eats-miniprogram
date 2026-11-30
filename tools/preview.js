@@ -16,7 +16,10 @@ function readConfig(filename, optional = false) {
   }
 }
 
-function cliFailure(result, diagnostic) {
+function cliFailure(result, diagnostic, project) {
+  if (result.error?.code === 'ETIMEDOUT') {
+    return '等待微信生成预览超时。请在微信开发者工具导入这个专用目录，如有提示请选择「信任并运行」，编译后再次运行 npm run preview。\n' + project
+  }
   if (result.error?.code === 'ENOENT' || result.error?.code === 'EACCES') {
     return '未能启动微信开发者工具 CLI。请在 Mac 的「应用程序」安装官方开发者工具；安装位置不同可用 WECHAT_DEVTOOLS_CLI 指定其 cli 文件。'
   }
@@ -29,7 +32,6 @@ function cliFailure(result, diagnostic) {
   if (/服务端口|service port|CLI\/HTTP/i.test(diagnostic)) {
     return '请在微信开发者工具「设置 → 安全设置」开启服务端口，再运行 npm run preview。'
   }
-  if (result.error?.code === 'ETIMEDOUT') return '等待微信预览超时。请确认开发者工具可以打开项目、网络正常，再重试。'
   const code = diagnostic.match(/\bcode\s*['"]?\s*:\s*(-?\d+)/i)?.[1]
   return '微信开发者工具未能生成预览' + (code ? '（错误码 ' + code + '）' : '') + '。请在工具中编译项目，并检查预览错误后重试。'
 }
@@ -64,42 +66,82 @@ async function setPreviewAddress(project, interfaces, fetchStatus) {
   }
 }
 
+function lockProject(project) {
+  const lock = project + '.lock'
+  if (process.platform === 'darwin') {
+    // macOS 自带 shlock，在进程被强制退出后也能识别并替换失效的 PID 锁。
+    const result = spawnSync('/usr/bin/shlock', ['-p', String(process.pid), '-f', lock], { encoding: 'utf8' })
+    if (result.error) throw result.error
+    if (result.status === 0) return lock
+  } else {
+    try {
+      fs.writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 })
+      return lock
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+    }
+  }
+  throw new Error('私人预览项目正在使用中。请等当前命令结束后再试。若之前的进程已退出，可检查锁文件 ' + lock)
+}
+
 async function preview({
   projectRoot = path.resolve(__dirname, '..'),
   outputDir = path.join(os.homedir(), 'Downloads', '附近吃啥预览'),
+  project = path.join(os.homedir(), 'Library', 'Application Support', '附近吃啥', '私人预览项目'),
   cli = process.env.WECHAT_DEVTOOLS_CLI || defaultCli,
   interfaces = os.networkInterfaces,
-  fetchStatus = fetch
+  fetchStatus = fetch,
+  timeout = 180000
 } = {}) {
   fs.mkdirSync(outputDir, { recursive: true, mode: 0o700 })
   const outputFile = path.join(outputDir, qrName)
-  // 只清理本命令的固定输出。即使本次凭证失效，也不会把上次的码交给用户。
-  fs.rmSync(outputFile, { force: true })
-  const config = readConfig(path.join(projectRoot, 'project.config.json'))
-  const personal = readConfig(path.join(projectRoot, 'project.private.config.json'), true)
-  const appid = personal?.appid ?? config?.appid
-  if (typeof appid !== 'string' || !/^wx[a-z\d]{16}$/i.test(appid.trim())) {
-    throw new Error('请将本人小程序或小程序测试号的 AppID 填入项目根目录 project.private.config.json 的顶层 appid 字段，再运行 npm run preview。')
+  fs.mkdirSync(project, { recursive: true, mode: 0o700 })
+  const sourceRoot = fs.realpathSync(projectRoot)
+  project = fs.realpathSync(project)
+  if (project === sourceRoot || project.startsWith(sourceRoot + path.sep) || sourceRoot.startsWith(project + path.sep)) {
+    throw new Error('预览目录必须与源码仓库相互独立。')
   }
-
-  const scratch = fs.mkdtempSync(path.join(outputDir, '.preview-'))
+  const lock = lockProject(project)
+  let staging
+  let qrDir
   try {
-    const project = path.join(scratch, 'project')
-    fs.mkdirSync(project)
-    fs.cpSync(path.join(projectRoot, 'miniprogram'), path.join(project, 'miniprogram'), { recursive: true })
-    fs.writeFileSync(path.join(project, 'project.config.json'), JSON.stringify({
+    // 同时发起的另一条命令不能清理正在生成或刚生成的码。
+    fs.rmSync(outputFile, { force: true })
+    const config = readConfig(path.join(projectRoot, 'project.config.json'))
+    const personal = readConfig(path.join(projectRoot, 'project.private.config.json'), true)
+    const appid = personal?.appid ?? config?.appid
+    if (typeof appid !== 'string' || !/^wx[a-z\d]{16}$/i.test(appid.trim())) {
+      throw new Error('请将本人小程序或小程序测试号的 AppID 填入项目根目录 project.private.config.json 的顶层 appid 字段，再运行 npm run preview。')
+    }
+
+    staging = fs.mkdtempSync(path.join(path.dirname(project), '.nearby-client-'))
+    fs.cpSync(path.join(projectRoot, 'miniprogram'), path.join(staging, 'miniprogram'), { recursive: true })
+    fs.writeFileSync(path.join(staging, 'project.config.json'), JSON.stringify({
       appid: appid.trim(), compileType: 'miniprogram', miniprogramRoot: 'miniprogram/',
       projectname: config.projectname || '附近吃啥', setting: config.setting || {}
     }))
-    await setPreviewAddress(project, interfaces, fetchStatus)
-    const pending = path.join(scratch, 'preview.png')
+    await setPreviewAddress(staging, interfaces, fetchStatus)
+    // 先备好完整新包，再只替换专用目录中的两项生成物，保留 IDE 状态和其他文件。
+    const client = path.join(project, 'miniprogram')
+    const previous = path.join(staging, 'previous')
+    if (fs.existsSync(client)) fs.renameSync(client, previous)
+    try {
+      fs.renameSync(path.join(staging, 'miniprogram'), client)
+    } catch (error) {
+      if (fs.existsSync(previous)) fs.renameSync(previous, client)
+      throw error
+    }
+    fs.renameSync(path.join(staging, 'project.config.json'), path.join(project, 'project.config.json'))
+
+    qrDir = fs.mkdtempSync(path.join(outputDir, '.preview-'))
+    const pending = path.join(qrDir, 'preview.png')
     const result = spawnSync(cli, [
       'preview', '--project', project, '--qr-format', 'image', '--qr-output', pending
-    ], { encoding: 'utf8', timeout: 180000, maxBuffer: 2 * 1024 * 1024 })
+    ], { encoding: 'utf8', timeout, maxBuffer: 2 * 1024 * 1024 })
     const diagnostic = (result.stderr || '') + '\n' + (result.stdout || '')
     // 此工具有时会输出 [error] 却以状态 0 退出。原始输出可能含二维码，不转发。
     if (result.error || result.status !== 0 || /\[error\]|INVALID_LOGIN|✖/i.test(diagnostic)) {
-      throw new Error(cliFailure(result, diagnostic))
+      throw new Error(cliFailure(result, diagnostic, project))
     }
     if (!fs.existsSync(pending) || !isPng(fs.readFileSync(pending))) {
       throw new Error('微信 CLI 未返回有效的 PNG 预览码。请在开发者工具确认登录、AppID 和预览权限，再重试。')
@@ -108,7 +150,12 @@ async function preview({
     fs.renameSync(pending, outputFile)
     return outputFile
   } finally {
-    fs.rmSync(scratch, { recursive: true, force: true })
+    try {
+      if (qrDir) fs.rmSync(qrDir, { recursive: true, force: true })
+      if (staging) fs.rmSync(staging, { recursive: true, force: true })
+    } finally {
+      fs.unlinkSync(lock)
+    }
   }
 }
 
