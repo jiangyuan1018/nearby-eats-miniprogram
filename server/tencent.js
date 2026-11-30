@@ -16,7 +16,7 @@ const serviceErrors = new Map([
   [112, '服务端出口 IP 未获授权，请检查 Key 的 IP 白名单'],
   [113, '地点搜索权限未开通，请检查 Key 的 WebService 权限'],
   [120, '调用太频繁，请稍后重试'],
-  [121, '今日调用量已到上限，请改天重试'],
+  [121, '地点搜索日额度不足。请在腾讯位置服务「配额管理 → 账户额度 → 地点搜索」检查当前 Key。如有待分配额度，分配后重试。今日额度已用完可次日再试'],
   [190, 'Key 无效，请检查后端的 TENCENT_MAP_KEY'],
   [199, 'Key 尚未开启 WebService API，请到腾讯位置服务控制台开启'],
   [301, '缺少 Key，请检查后端配置'],
@@ -84,6 +84,8 @@ const mealCategories = new Set([
   '特色中餐', '素食', '小吃快餐', '清真', '日韩菜', '东南亚菜', '西餐', '自助餐', '茶餐厅'
 ])
 const drinkOrDessert = /奶茶|咖啡|果茶|甜品|甜点|冰淇淋|冰激凌|烘焙|蛋糕|面包坊|面包店|饮品|冷饮/
+// 分店所在商场或街区可能有“咖啡”等字样。只忽略末尾带地标的括注，商品描述仍参与筛选。
+const branchLocation = /[（(][^（）()]*(?:广场|商场|商城|购物中心|大厦|园区|地铁站|路|街)(?:[^（）()]*店)?[）)]$/
 
 function normalizeRestaurant(poi) {
   const place = normalizePlace(poi)
@@ -94,7 +96,8 @@ function normalizeRestaurant(poi) {
   const mealCode = (code >= 101000 && code < 102600) || code === 102700
   const meal = Number.isInteger(code) && code > 0 ? mealCode : categories.some(category => mealCategories.has(category))
   if (!categories.length || !meal) return null
-  if (drinkOrDessert.test(place.name) || drinkOrDessert.test(poi.category)) return null
+  const nameWithoutLocation = place.name.replace(branchLocation, '').trim() || place.name
+  if (drinkOrDessert.test(nameWithoutLocation) || drinkOrDessert.test(poi.category)) return null
   return { ...place, category: categories[categories.length - 1], distance: Math.round(poi._distance) }
 }
 

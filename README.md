@@ -1,46 +1,44 @@
 # 附近吃啥
 
-饭点打开，抽一家附近的正餐馆。每次只看一家，卡片写明类别、地址和直线距离。第一次打开进入演示模式，以后记住上次选的模式。
+饭点打开，点「帮我抽一家」，看附近一间正餐馆的类别、地址和直线距离。想去就点「就吃这家」看位置，想继续挑就点「换一家」。
 
-## 1. 先看演示
+## 1. 先在电脑上抽一家
 
-1. 打开微信开发者工具，选择「小程序 → 导入」，选择下载或克隆后的项目目录（能看到 `project.config.json` 的这一层）。[官方下载](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)
-2. 本地演示可使用游客模式。若工具显示登录框，可选「游客模式」。若导入页要求选择 AppID，可选「测试号」或自己的小程序 AppID。选择普通小程序项目，点「导入」。首次出现项目信任提示时选「信任并运行」，随后点顶部「编译」。
-3. 保持「演示模式」，点 **帮我抽一家**。点「换一家」看下一张，点「就吃这家」看离线位置图，再返回卡片。最后一张仍可查看位置，也可点「结束本轮 → 再来一轮」。
-4. 想试地标入口，点「输入附近地标」，保留预填的「上海市」「人民广场」，点「查找地标」，按名称和地址选择。
+1. 安装并打开微信开发者工具，选「小程序 → 导入」。项目目录选包含 `project.config.json` 的文件夹。如果从 GitHub 下载了 ZIP，先解压。[下载微信开发者工具](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)
+2. 工具若提供「游客模式」，可用它看本地演示。若导入页要求 AppID，选自己的小程序或小程序测试号。项目类型选「小程序」，导入后点「编译」。[微信测试号说明](https://developers.weixin.qq.com/miniprogram/dev/devtools/sandbox.html)
+3. 首次打开默认是 **演示模式**。点 **帮我抽一家 → 换一家 → 就吃这家**，即可看到第二家示例餐馆的离线位置图。点「返回餐馆卡片」可继续抽。换过店可以「回看上一家」，结束本轮仍可「回看最后一家」。
 
-演示餐馆及落点是虚构样本。位置图按坐标标出搜索中心、餐馆及两者的相对方向，距离由这两个点计算。整个演示无需 Node、地图 Key、云服务或设备定位。位置图上还可主动打开微信地图。游客版开发者工具的原生地图可能提示底图鉴权失败。
+演示内置 5 家虚构餐馆，无需 Node、地图 Key、后端或真实定位。想试地标选择，可点「输入附近地标」，用预填的「上海市」「人民广场」搜索。
 
-## 2. 在电脑上查真实餐馆
+## 2. 在本机查询真实餐馆
 
-1. 准备 **Node.js 22 或更高版本**。登录腾讯位置服务控制台，创建或选择应用及 Key，启用 **WebService API**，在「配额管理 → 账户额度 → 地点搜索 → 配额分配」选中这个 Key，给它分配已有额度中的日调用次数和每秒并发量。两项都要大于 0。授权方式可选「签名校验」，电脑切换网络后仍可使用。若选「授权 IP」，填电脑访问互联网时的公网出口 IP。项目无需安装 npm 依赖。[Key 管理](https://lbs.qq.com/dev/console/application/mine) · [Key 配置说明](https://lbs.qq.com/faq/serverFaq/webServiceKey) · [配额说明](https://lbs.qq.com/dev/console/quotaImprove)
-2. 在 Mac「终端」输入 `cd` 加一个空格，把项目文件夹从访达拖入终端，按回车。执行以下命令创建本机配置，已有配置会保留。用文本编辑器打开 `server/.env`，将 Key 填在 `TENCENT_MAP_KEY=` 后。选择了「签名校验」时，另起一行写 `TENCENT_MAP_SK=`，等号后填写该 Key 对应的 SK，再保存。这两项仅保存在本机。
+1. 准备 **Node.js 22 或更高版本**。在腾讯位置服务创建 Key，启用 **WebService API**。在「配额管理 → 账户额度 → 地点搜索 → 配额分配」给该 Key 分配已有的日额度和每秒并发量，两项都要大于 0。签名校验需使用这个 Key 对应的 SK。授权 IP 方式需填写电脑的公网出口 IP。[Key 管理](https://lbs.qq.com/dev/console/application/mine) · [授权方式](https://lbs.qq.com/faq/serverFaq/webServiceKey) · [配额管理](https://lbs.qq.com/dev/console/quotaImprove)
+2. 在 Mac 终端输入 `cd` 加空格，把项目文件夹拖进终端并回车。执行下面的命令，在 `server/.env` 中填写 `TENCENT_MAP_KEY`。启用了签名校验时，还需填写 `TENCENT_MAP_SK`。命令会保留已有配置，Key 和 SK 只放在本机后端。
 
    ```sh
    cp -n server/.env.example server/.env
+   open -e server/.env
    ```
 
-3. 在同一终端执行 `npm start`。看到监听地址 `http://127.0.0.1:3000` 后保持终端运行。想先测连通性，可在「真实模式 → 连接设置」保留这个地址，点「检测并使用」。检测只访问你的电脑，不占腾讯地点搜索额度。改过配置时，用 Ctrl+C 停止服务，再执行 `npm start`。
-4. 在开发者工具「详情 → 本地设置」确认已勾选「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」。点「编译 → 真实模式 → 输入附近地标」，填写所在城市和商场或地铁站，查找并选中正确地址，即可看到周边搜索结果。[微信网络配置](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html)
-5. 想以当前位置抽店，在真实模式首页点「帮我抽一家」并允许定位。模拟器使用工具中设置的模拟位置。账号需要支持的服务类目，并在小程序管理后台「开发 → 开发管理 → 接口设置」开通 `wx.getLocation`，在「设置 → 服务内容声明 → 用户隐私保护指引」说明位置用于附近餐饮检索。定位失败时，点主按钮「输入附近地标」继续。在地标页也可主动点「使用当前位置」。[定位接口和开放类目](https://developers.weixin.qq.com/miniprogram/dev/api/location/wx.getLocation.html) · [隐私授权说明](https://developers.weixin.qq.com/miniprogram/dev/framework/user-privacy/PrivacyAuthorize.html)
+3. 保存后运行 `npm start` 并保持终端打开。默认地址为 `http://127.0.0.1:3000`。无需安装 npm 依赖。修改后端配置后，按 Ctrl+C 停止服务，再运行 `npm start`。
+4. 开发者工具「详情 → 本地设置」勾选「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」。小程序中点 **真实模式 → 输入附近地标**，例如搜索「上海市 / 人民广场地铁站」，按地址选中正确的地标，就能抽到附近餐馆。「连接设置 → 检测并使用」可单独检查后端连接，不消耗地点搜索额度。[微信网络说明](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html)
 
-如果你常在同一个地方吃饭，选对地标后点 **设为常用地标**。下次打开首页，在常用地标下点 **在这里抽一家**，直接搜这个位置周边，无需定位或再搜地标。常用地标只保存在当前设备，可替换或清除。
+**当前位置**只在主动点「帮我抽一家」或「使用当前位置」后获取。要使用设备定位，在微信公众平台的开发管理中查看当前账号的服务类目和 `wx.getLocation` 接口权限，并填写「用户隐私保护指引」。模拟器使用模拟位置。拒绝定位或账号暂时无法开通时，点「输入附近地标」即可继续。常去的地标可点「设为常用地标」，下次打开在它下面点「在这里抽一家」。[定位接口和开放类目](https://developers.weixin.qq.com/miniprogram/dev/api/location/wx.getLocation.html) · [隐私指引](https://developers.weixin.qq.com/miniprogram/dev/framework/user-privacy/PrivacyAuthorize.html)
 
-抽到店后可以中途换位置。等新位置出结果时，或新位置没找到店、搜索失败时，点「回到刚才的店」即可继续原来的进度。重试会沿用刚选的新位置。
+**每轮的范围**是中心周边 800 米。腾讯搜索使用 GCJ-02 坐标和 `nearby(纬度,经度,800,0)`，关闭扩圈，每轮只查一页最多 20 条。后端按分类和名称筛选正餐，剔除重复、超距和资料不全的店，以 `_distance` 显示直线距离。换店、回看均使用本轮结果。更换地标遇到空结果或搜索失败时，可重试或点「回到刚才的店」。腾讯返回 121 时，先检查这个 Key 的地点搜索额度分配。当天额度用完可次日重试。[地点搜索](https://lbs.qq.com/service/webService/webServiceGuide/webServiceSearch) · [POI 分类](https://lbs.qq.com/service/webService/webServiceGuide/webServiceAppendix) · [微信打开位置](https://developers.weixin.qq.com/miniprogram/dev/api/location/wx.openLocation.html)
 
-真实模式采用 GCJ-02。一次地标查询搜索指定城市，一轮抽店只请求腾讯一页，最多 20 条，参数为 `nearby(纬度,经度,800,0)`。后端按官方餐饮分类、店名和必需字段筛选正餐，剔除重复地点及超出 800 米的数据。卡片的直线距离取自腾讯返回的 `_distance`，单位为米。换店只读取本轮已打乱的结果。缺 Key、断网或超额时，页面显示原因，可修复后重试。[地点搜索](https://lbs.qq.com/service/webService/webServiceGuide/webServiceSearch) · [POI 分类表](https://lbs.qq.com/service/webService/webServiceGuide/webServiceAppendix) · [微信打开位置](https://developers.weixin.qq.com/miniprogram/dev/api/location/wx.openLocation.html)
+## 3. 用自己的手机体验
 
-## 3. 在自己的手机上体验
+1. 在微信开发者工具用有该 AppID 开发权限的微信登录，导入项目时选择自己的 AppID。只看演示可直接点工具顶部「预览」，用微信扫码。微信小程序测试号也支持真机预览。[微信测试号说明](https://developers.weixin.qq.com/miniprogram/dev/devtools/sandbox.html)
+2. 要搜真实餐馆，让手机与电脑连上同一 Wi-Fi。在电脑项目目录运行 `npm run phone`，保持终端运行。它会打印电脑的局域网地址，例如 `http://192.168.1.23:3000`。
+3. 在手机小程序点 **真实模式 → 连接设置**，填写终端实际显示的地址，点「检测并使用 → 返回抽店」。再点「输入附近地标」，选中地标后点「就吃这家」查看微信地图。
 
-1. 用自己的微信登录开发者工具，重新导入同一目录，在 AppID 栏填写自己有开发权限的小程序 AppID。点顶部「预览」，用该微信扫码。只看演示到这一步即可。
-2. 把手机和电脑连到同一 Wi-Fi。在电脑的项目目录执行 `npm run phone`，保持终端运行。它会打印一个类似 `http://192.168.1.23:3000` 的地址。要查询真实门店，先按上节填写 Key。
-3. 在手机小程序点 **真实模式 → 连接设置**，输入终端实际显示的完整地址，点 **检测并使用**。看到「已连接并保存」后，返回抽店。若提示缺少 Key，补填并重启电脑上的服务。检测只确认后端能连通、Key 已填写，首次成功搜到地标才能确认腾讯接受该 Key。
-4. 点「输入附近地标」，查找并选择你附近的商场或地铁站。看到门店后点「就吃这家」，核对微信地图上的位置。已开通定位权限的 AppID 也可直接点「帮我抽一家」。
+**Mac 上生成私人预览码**也可用 `npm run preview`。把自己 AppID 填入项目根目录 `project.private.config.json` 的顶层 `appid` 字段，保留已有字段。先启动 `npm run phone`，再从同一项目目录的第二个终端运行预览命令。成功后在「下载 → 附近吃啥预览」打开新生成的 PNG 扫码。若检测到唯一可用的电脑局域网地址，预览包会预填。手机先前保存的地址优先。自定义端口、多网卡或换 Wi-Fi 时，可在「连接设置」手动更新。遇到 `INVALID_LOGIN / access_token expired`，在**电脑的微信开发者工具**选「切换账号」，用本人微信扫码，再运行预览命令。[微信命令行预览](https://developers.weixin.qq.com/miniprogram/dev/devtools/cli.html)
 
-手机和电脑需在同一局域网，电脑关机、睡眠或终端退出时无法查新店。若连接超时，检查 Wi-Fi 是否允许设备互访、手机是否允许微信访问本地网络、电脑防火墙是否允许 Node 入站。若电脑有多张网卡，可将 `server/.env` 中的 `HOST` 填为 Wi-Fi 的局域网 IPv4，再运行 `npm run phone`。若手机换了网络，重新填写电脑在新网络下的地址。[微信局域网通信](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/mDNS.html)
+**手机连不上**时，核对电脑服务仍在运行，手机填写的是电脑局域网 IP。手机与电脑须处于可互访的同一网段，检查访客网络隔离、手机的微信本地网络权限和电脑防火墙。多张网卡时，可在 `server/.env` 设置 `HOST` 为电脑当前 Wi-Fi 的局域网 IPv4，再运行 `npm run phone`。电脑睡眠或关闭后端期间，演示仍可使用。[微信局域网通信](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/mDNS.html)
 
-## 复核
+## 验证
 
-已在微信开发者工具模拟器点通「抽店 → 换店 → 离线位置图 → 返回」，实测一轮 5 家各出现一次，也通过模拟器连到本机后端并看到了缺 Key 提示。
+在根目录运行 `npm test` 可检查抽店、地图参数、定位拒绝、断网重试、单轮调用次数及预览工具。自动测试使用受控数据。
 
-在项目根目录运行 `npm test` 可复查同轮调用次数、拒绝定位后的地标选择、换位置后恢复原卡、过期响应、空结果和故障重试等行为。自动化测试使用受控数据，运行测试不消耗地图配额。另已使用启用签名校验的真实 Key，从上海人民广场地铁站查询 800 米内的餐馆，实测一轮筛出 17 家，逐家切换只请求了一次周边接口。不同时间或地点的结果会变化。手机上的定位授权和微信地图需用自己的 AppID 与手机确认。
+已在微信开发者工具模拟器实际点通演示抽店、换店、查看位置、返回。使用真实腾讯 Key 从上海人民广场地铁站搜得 17 家不同餐馆，地标搜索一次、整轮周边搜索一次。每次结果随地点和时间变化。个人微信的扫码、手机定位授权与真机地图需在手机上确认。

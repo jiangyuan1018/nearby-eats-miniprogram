@@ -52,7 +52,7 @@
   <view wx:elif="{{stage === 'card' && current}}" class="ticket reveal">
     <view class="card-main">
       <view class="card-top">
-        <view class="round-counter">本轮第 <text class="counter-number">{{cardIndex}}</text> / {{total}} 家</view>
+        <view class="round-counter">{{reviewingPrevious ? '回看第' : '本轮第'}} <text class="counter-number">{{reviewingPrevious ? cardIndex - 1 : cardIndex}}</text> / {{total}} 家</view>
         <view wx:if="{{mode === 'demo'}}" class="sample">示例餐馆</view>
       </view>
       <view class="restaurant-name">{{current.name}}</view>
@@ -70,7 +70,8 @@
     <view class="action-area">
       <view class="card-actions">
         <button class="btn btn-primary" hover-class="pressed" bindtap="openMap">就吃这家</button>
-        <button class="btn btn-secondary" hover-class="pressed" bindtap="next">{{cardIndex === total ? '结束本轮' : '换一家'}}</button>
+        <button wx:if="{{reviewingPrevious}}" class="btn btn-secondary" hover-class="pressed" bindtap="backToCurrent">返回当前</button>
+        <button wx:else class="btn btn-secondary" hover-class="pressed" bindtap="next">{{cardIndex === total ? '结束本轮' : '换一家'}}</button>
       </view>
       <view wx:if="{{mapError}}" class="inline-error">
         <view aria-live="polite">{{mapError}}</view>
@@ -80,6 +81,7 @@
         </block>
       </view>
       <view wx:else class="action-hint">{{mode === 'demo' ? '「就吃这家」查看示例位置' : '「就吃这家」查看地图位置'}}</view>
+      <button wx:if="{{cardIndex > 1 && !reviewingPrevious}}" class="text-action" hover-class="pressed" bindtap="reviewPrevious">回看上一家</button>
     </view>
   </view>
 
@@ -184,7 +186,8 @@
           <button class="btn btn-secondary" hover-class="pressed" bindtap="retry">重新定位</button>
         </view>
         <button wx:elif="{{stage === 'error'}}" class="btn btn-primary" hover-class="pressed" bindtap="retry">{{retryLabel || '重新搜索'}}</button>
-        <button wx:if="{{canResumeRound && stage !== 'end'}}" class="text-action" hover-class="pressed" bindtap="resumeRound">回到刚才的店</button>
+        <button wx:if="{{stage === 'end'}}" class="text-action" hover-class="pressed" bindtap="backToCurrent">回看最后一家</button>
+        <button wx:elif="{{canResumeRound}}" class="text-action" hover-class="pressed" bindtap="resumeRound">回到刚才的店</button>
       </view>
     </block>
   </view>

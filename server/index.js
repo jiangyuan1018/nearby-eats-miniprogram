@@ -71,15 +71,23 @@ function interfacePriority(name) {
   return 2
 }
 
-function phoneHost(interfaces, configuredHost) {
+const virtualInterface = /^(?:vpn|utun|tun\d|tap\d|wg\d|wireguard|tailscale|docker|veth|br-[0-9a-f]+|virbr|podman|vmnet|vmware|vboxnet)/i
+
+function phoneHostCandidates(interfaces, configuredHost) {
   const addresses = Object.entries(interfaces)
     .sort(([a], [b]) => interfacePriority(a) - interfacePriority(b))
-    .flatMap(([, entries]) => (entries || [])
+    .flatMap(([name, entries]) => (entries || [])
       .filter(entry => !entry.internal && entry.family === 'IPv4' && isPrivateAddress(entry.address))
-      .map(entry => entry.address))
-  if (addresses.includes(configuredHost)) return configuredHost
-  if (!addresses.length) throw new Error('没有找到电脑的局域网 IPv4 地址。请将电脑和手机连到同一 Wi-Fi 后重试。')
-  return addresses[0]
+      .map(entry => ({ name, address: entry.address })))
+  if (addresses.some(entry => entry.address === configuredHost)) return [configuredHost]
+  const lan = addresses.filter(entry => !virtualInterface.test(entry.name))
+  return [...new Set(lan.map(entry => entry.address))]
+}
+
+function phoneHost(interfaces, configuredHost) {
+  const [host] = phoneHostCandidates(interfaces, configuredHost)
+  if (!host) throw new Error('没有找到电脑的局域网 IPv4 地址。请将电脑和手机连到同一 Wi-Fi 后重试。')
+  return host
 }
 
 function start(phone) {
@@ -118,4 +126,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { createServer, phoneHost }
+module.exports = { createServer, phoneHost, phoneHostCandidates }

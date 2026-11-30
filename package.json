@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server/index.js",
     "phone": "node server/index.js --phone",
+    "preview": "node tools/preview.js",
     "test": "node --test"
   },
   "engines": {"node": ">=22"}

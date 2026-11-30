@@ -30,33 +30,53 @@ function request(path, data, apiBase = currentAddress()) {
   })
 }
 
-function locate() {
-  return new Promise((resolve, reject) => {
-    wx.getLocation({
-      type: 'gcj02',
-      success({ latitude, longitude }) {
-        if (typeof latitude !== 'number' || typeof longitude !== 'number' ||
-            !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-            Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
-          reject(new Error('设备返回了无效的位置，可以重新定位或输入地标。'))
-          return
-        }
-        resolve({ name: '当前位置', latitude, longitude })
-      },
-      fail(error) {
-        const reason = String(error.errMsg || '')
-        if (/auth deny|auth denied|user deny|denied by user|privacy permission is not authorized/i.test(reason)) {
-          reject(new Error('位置授权未开启。可以直接输入地标，或在微信设置里允许定位后重试。'))
-        } else if (/permission|authorize|auth|scope|declare|privacy|requiredPrivateInfos|api scope/i.test(reason)) {
-          reject(new Error('当前小程序暂时无法使用定位接口。可以输入附近地标继续。'))
-        } else if (/gps|system|location service/i.test(reason)) {
-          reject(new Error('设备定位服务不可用。请检查系统定位设置，或输入附近地标。'))
-        } else {
-          reject(new Error('微信未能取得当前位置。可以重试，或输入附近地标继续。'))
-        }
-      }
+// 仅在定位失败后识别系统级原因。较旧客户端可能没有这些只读接口。
+function readLocationSetting(method, field) {
+  try {
+    return typeof wx[method] === 'function' ? wx[method]()[field] : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function locationFailureMessage(error) {
+  if (readLocationSetting('getSystemSetting', 'locationEnabled') === false) {
+    return '手机的定位服务已关闭。可以在系统设置中开启定位服务后重试，或直接输入附近地标。'
+  }
+  if (readLocationSetting('getAppAuthorizeSetting', 'locationAuthorized') === 'denied') {
+    return '系统未允许微信使用定位。可以在手机系统设置中允许微信访问位置，或直接输入附近地标。'
+  }
+  const reason = String(error && (error.errMsg || error.message) || '')
+  if (/auth deny|auth denied|user deny|denied by user|privacy permission is not authorized/i.test(reason)) {
+    return '位置授权未开启。可以直接输入地标，或在微信设置里允许定位后重试。'
+  }
+  if (/permission|authorize|auth|scope|declare|privacy|requiredPrivateInfos|api scope/i.test(reason)) {
+    return '当前小程序暂时无法使用定位接口。可以输入附近地标继续。'
+  }
+  if (/gps|system|location service/i.test(reason)) {
+    return '设备定位服务不可用。请检查系统定位设置，或输入附近地标。'
+  }
+  return '微信未能取得当前位置。可以重试，或输入附近地标继续。'
+}
+
+async function locate() {
+  if (typeof wx.getLocation !== 'function') {
+    throw new Error('当前微信环境未提供定位接口。可以输入附近地标继续抽店。')
+  }
+  let point
+  try {
+    point = await new Promise((resolve, reject) => {
+      wx.getLocation({ type: 'gcj02', success: resolve, fail: reject })
     })
-  })
+  } catch (error) {
+    throw new Error(locationFailureMessage(error))
+  }
+  const { latitude, longitude } = point || {}
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+    throw new Error('设备返回了无效的位置，可以重新定位或输入地标。')
+  }
+  return { name: '当前位置', latitude, longitude }
 }
 
 async function requestPlaces(path, data, field) {

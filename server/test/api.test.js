@@ -106,6 +106,32 @@ test('城市搜索关闭扩圈并保留不同地址的同名地标', async t => 
   assert.equal(api.urls[0].searchParams.get('keyword'), '中心广场')
 })
 
+test('分店地标中的咖啡和甜品词不影响正餐判断，饮品主店名及甜点分类仍被过滤', async t => {
+  const rows = [
+    poi({ id: 'noodles', title: '禾记拉面（咖啡广场店）' }),
+    poi({ id: 'rice', title: '小巷饭馆(甜品街店)' }),
+    poi({ id: 'drink', title: '小巷奶茶（咖啡广场店）', category: '美食:小吃快餐', category_code: 102000 }),
+    poi({ id: 'product', title: '小巷（街头甜品）', category: '美食:小吃快餐', category_code: 102000 }),
+    poi({ id: 'dessert', title: '阿禾（广场店）', category: '美食:面包甜点', category_code: 102600 })
+  ]
+  const api = await localProxy(t, () => Response.json({ status: 0, data: rows }))
+  const { body } = await api.get(nearby)
+  assert.deepEqual(body.restaurants.map(place => place.name), rows.slice(0, 2).map(place => place.title))
+})
+
+test('两个搜索入口遇到 121 都能指引检查 Key 分配或待日额度恢复', async t => {
+  const api = await localProxy(t, () => Response.json({ status: 121, message: 'test-only' }))
+  for (const path of [nearby, '/api/landmarks?city=上海&keyword=广场']) {
+    const { status, body } = await api.get(path)
+    assert.equal(status, 502)
+    assert.match(body.error.message, /121/)
+    assert.match(body.error.message, /配额管理.*账户额度.*地点搜索/)
+    assert.match(body.error.message, /分配/)
+    assert.match(body.error.message, /次日/)
+    assert.doesNotMatch(body.error.message, /test-only/)
+  }
+})
+
 test('没有 Key 或输入无效时在本地返回原因，地图调用次数为零', async t => {
   const api = await localProxy(t, () => { throw Error('不应调用地图') }, '')
   assert.equal((await api.get(nearby)).body.error.code, 'KEY_MISSING')

@@ -28,6 +28,20 @@ test('回环、公网及 IPv6 地址不会被当作手机的 IPv4 服务地址',
   assert.throws(() => phoneHost({}), /同一 Wi-Fi/)
 })
 
+test('手机模式自动排除常见 VPN 和容器网卡，仍可指定实际存在的私网地址', () => {
+  const virtual = {
+    utun3: [ipv4('10.8.0.2')],
+    docker0: [ipv4('172.17.0.1')],
+    'vEthernet (WSL)': [ipv4('172.26.64.1')],
+    'br-aabbcc001122': [ipv4('172.19.0.1')]
+  }
+  for (const [name, entries] of Object.entries(virtual)) {
+    assert.throws(() => phoneHost({ [name]: entries }), /同一 Wi-Fi/)
+  }
+  assert.equal(phoneHost(virtual, '10.8.0.2'), '10.8.0.2')
+  assert.equal(phoneHost({ ...virtual, lan0: [ipv4('192.168.10.5')] }), '192.168.10.5')
+})
+
 test('无效端口在监听前返回可操作的配置错误', () => {
   for (const port of ['abc', '65536', '0']) {
     const result = spawnSync(process.execPath, [require.resolve('../index')], {

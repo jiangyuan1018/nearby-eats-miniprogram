@@ -9,6 +9,7 @@ function initialData(mode) {
     sourceLabel: '',
     current: null,
     cardIndex: 0,
+    reviewingPrevious: false,
     total: 0,
     canResumeRound: false,
     locationFailed: false,
@@ -136,7 +137,7 @@ Page({
       this.center = center
       this.deck = deck
       this.pendingCenter = null
-      this.setData({ stage: 'card', current: deck[0], cardIndex: 1, total: deck.length, canResumeRound: false })
+      this.setData({ stage: 'card', current: deck[0], cardIndex: 1, total: deck.length, canResumeRound: false, reviewingPrevious: false })
     } catch (error) {
       if (version !== this.version) return
       this.setData({
@@ -160,8 +161,22 @@ Page({
     })
   },
 
+  reviewPrevious() {
+    const { stage, cardIndex, reviewingPrevious } = this.data
+    if (stage !== 'card' || cardIndex < 2 || reviewingPrevious) return
+    this.version++
+    this.setData({ current: this.deck[cardIndex - 2], reviewingPrevious: true, mapError: '' })
+  },
+
+  backToCurrent() {
+    const { stage, cardIndex, reviewingPrevious } = this.data
+    if (stage !== 'end' && !(stage === 'card' && reviewingPrevious)) return
+    this.version++
+    this.setData({ stage: 'card', current: this.deck[cardIndex - 1], reviewingPrevious: false, mapError: '' })
+  },
+
   next() {
-    if (this.data.stage !== 'card') return
+    if (this.data.stage !== 'card' || this.data.reviewingPrevious) return
     this.version++
     const index = this.data.cardIndex
     if (index === this.deck.length) {
