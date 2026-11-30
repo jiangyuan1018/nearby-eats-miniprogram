@@ -94,7 +94,9 @@ async function locate() {
       Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
     throw new Error('设备返回了无效的位置，可以重新定位或输入地标。')
   }
-  return { name: '当前位置', latitude, longitude }
+  const center = { name: '当前位置', latitude, longitude }
+  if (Number.isFinite(point.horizontalAccuracy)) center.horizontalAccuracy = point.horizontalAccuracy
+  return center
 }
 
 async function requestPlaces(path, data, field) {

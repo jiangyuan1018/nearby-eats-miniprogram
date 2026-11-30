@@ -2,11 +2,23 @@ const demo = require('../../lib/demo')
 const maps = require('../../lib/map-api')
 const preferences = require('../../lib/preferences')
 
+function sourceDetails(mode, center) {
+  const landmark = mode === 'real' && center && center.kind === 'landmark' ? center : null
+  const precision = mode === 'real' && center && !landmark && center.horizontalAccuracy
+  return {
+    sourceLabel: center ? center.name : '',
+    sourceLandmark: landmark,
+    accuracyNote: Number.isFinite(precision) && precision > 800
+      ? '设备报告的水平定位精度约 ' + Math.ceil(precision) + ' 米，超过 800 米搜索半径。可输入附近地标换个中心。'
+      : ''
+  }
+}
+
 function initialData(mode) {
   return {
     mode,
     stage: 'home',
-    sourceLabel: '',
+    ...sourceDetails(mode, null),
     current: null,
     cardIndex: 0,
     reviewingPrevious: false,
@@ -25,7 +37,6 @@ function initialData(mode) {
     landmarkMessage: '',
     landmarkRequestFailed: false,
     savedLandmark: null,
-    sourceLandmark: null,
     preferenceNotice: '',
     mapError: '',
     plot: null
@@ -94,7 +105,7 @@ Page({
     this.pendingCenter = null
     this.setData({
       stage: 'loading', loadingText: '正在获取当前位置…',
-      sourceLandmark: null, showLocationSettings: false,
+      ...sourceDetails(this.data.mode, null), showLocationSettings: false,
       canResumeRound: this.deck.length > 0, locationFailed: false, searching: false
     })
     try {
@@ -122,8 +133,7 @@ Page({
     this.pendingCenter = center
     this.setData({
       stage: 'loading',
-      sourceLabel: center.name,
-      sourceLandmark: this.data.mode === 'real' && center.kind === 'landmark' ? center : null,
+      ...sourceDetails(this.data.mode, center),
       loadingText: '正在找附近的餐馆…',
       canResumeRound: this.deck.length > 0,
       locationFailed: false,
@@ -159,8 +169,7 @@ Page({
     this.pendingCenter = null
     this.setData({
       stage: 'card', current: this.data.current || this.deck[this.data.cardIndex - 1],
-      sourceLabel: this.center.name, canResumeRound: false,
-      sourceLandmark: this.center.kind === 'landmark' ? this.center : null,
+      ...sourceDetails(this.data.mode, this.center), canResumeRound: false,
       locationFailed: false, searching: false, mapError: ''
     })
   },
@@ -266,8 +275,7 @@ Page({
     this.version++
     const changes = { stage: this.returnStage, searching: false }
     if (this.returnStage === 'home' || this.returnStage === 'end') {
-      changes.sourceLabel = this.center ? this.center.name : ''
-      changes.sourceLandmark = this.center && this.center.kind === 'landmark' ? this.center : null
+      Object.assign(changes, sourceDetails(this.data.mode, this.center))
     }
     this.setData(changes)
   },

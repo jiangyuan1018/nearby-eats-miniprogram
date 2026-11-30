@@ -196,3 +196,23 @@ test('用户已离开定位错误页时，迟到的 scope 确认不再显示设�
   assert.equal(page.data.stage, 'landmarks')
   assert.equal(page.data.showLocationSettings, false)
 })
+
+test('精度提示只接受设备有限数值 horizontalAccuracy 且严格超过 800，不转发或写入本机', async t => {
+  for (const [report, expected] of [
+    [{ horizontalAccuracy: 1250 }, 1250], [{ horizontalAccuracy: 800.1 }, 801],
+    ...[800, 799.9, 0, -1, NaN, Infinity, '1250', undefined].map(value => [{ horizontalAccuracy: value }, null]),
+    [{ accuracy: 1250, verticalAccuracy: 2000 }, null]
+  ]) {
+    const { page, stats } = launch(t, { getLocation: options => options.success({ latitude: 30, longitude: 120, ...report }) })
+    const writes = t.mock.method(global.wx, 'setStorageSync')
+    await page.draw()
+    assert.equal(page.data.stage, 'card')
+    if (expected === null) assert.equal(page.data.accuracyNote, '')
+    else assert.ok(page.data.accuracyNote.includes('约 ' + expected + ' 米'))
+    assert.equal(page.data.current.distance, restaurant.distance)
+    assert.equal(stats.locations, 1)
+    assert.equal(stats.requests.length, 1)
+    assert.deepEqual(stats.requests[0].data, { latitude: 30, longitude: 120 })
+    assert.equal(writes.mock.callCount(), 0)
+  }
+})

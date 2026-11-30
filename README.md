@@ -37,7 +37,7 @@
 
 ## 搜索范围与验证
 
-**每轮的范围**是中心周边 800 米。腾讯搜索使用 GCJ-02 坐标和 `nearby(纬度,经度,800,0)`，关闭扩圈，每轮只查一页最多 20 条。后端按分类和名称筛选正餐，剔除重复、超距和资料不全的店，以 `_distance` 显示直线距离。换店、回看均使用本轮结果。更换地标遇到空结果或搜索失败时，可重试或点「回到刚才的店」。腾讯返回 121 时，先检查这个 Key 的地点搜索额度分配。当天额度用完可次日重试。[地点搜索](https://lbs.qq.com/service/webService/webServiceGuide/webServiceSearch) · [POI 分类](https://lbs.qq.com/service/webService/webServiceGuide/webServiceAppendix) · [微信打开位置](https://developers.weixin.qq.com/miniprogram/dev/api/location/wx.openLocation.html)
+**每轮的范围**是中心周边 800 米。腾讯搜索使用 GCJ-02 坐标和 `nearby(纬度,经度,800,0)`，关闭扩圈，每轮只查一页最多 20 条。后端按分类和名称筛选正餐，剔除重复、超距和资料不全的店，以 `_distance` 显示直线距离。若设备报告的水平定位精度超过 800 米，卡片会说明距离以本次定位点为准，可改用地标。换店、回看均使用本轮结果。更换地标遇到空结果或搜索失败时，可重试或点「回到刚才的店」。腾讯返回 121 时，先检查这个 Key 的地点搜索额度分配。当天额度用完可次日重试。[地点搜索](https://lbs.qq.com/service/webService/webServiceGuide/webServiceSearch) · [POI 分类](https://lbs.qq.com/service/webService/webServiceGuide/webServiceAppendix) · [微信打开位置](https://developers.weixin.qq.com/miniprogram/dev/api/location/wx.openLocation.html)
 
 在根目录运行 `npm test` 可检查抽店、地图参数、定位拒绝、断网重试、单轮调用次数及预览工具。自动测试使用受控数据。
 

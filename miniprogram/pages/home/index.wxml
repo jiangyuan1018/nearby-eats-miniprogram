@@ -58,12 +58,13 @@
       <view class="restaurant-name" aria-role="heading" aria-level="1">{{current.name}}</view>
       <view class="facts">
         <text class="food-category">{{current.category || '类别未提供'}}</text>
-        <text class="distance">直线距离 {{current.distance}} 米</text>
+        <text class="distance">{{accuracyNote ? '距定位点的直线距离' : '直线距离'}} {{current.distance}} 米</text>
       </view>
       <view class="address-block">
         <view class="info-label">门店地址</view>
         <view class="address">{{current.address || '暂无详细地址'}}</view>
-        <view class="origin" wx:if="{{sourceLabel}}">以{{sourceLabel}}为中心</view>
+        <view class="origin" wx:if="{{sourceLabel && !accuracyNote}}">以{{sourceLabel}}为中心</view>
+        <view class="origin" wx:if="{{accuracyNote}}">{{accuracyNote}}</view>
       </view>
     </view>
     <view class="tear-line" aria-hidden="true"></view>
@@ -176,7 +177,7 @@
       </block>
       <block wx:elif="{{stage === 'empty'}}">
         <view class="state-title" aria-role="heading" aria-level="1">附近没找到合适的店</view>
-        <view class="body-copy">这次在{{sourceLabel}}周边 800 米内没搜到合适的正餐馆。换个地标再试试。</view>
+        <view class="body-copy">这次在{{accuracyNote ? '设备定位点' : sourceLabel}}周边 800 米内没搜到合适的正餐馆。{{accuracyNote || '换个地标再试试。'}}</view>
       </block>
       <block wx:elif="{{stage === 'error'}}">
         <view class="state-title" aria-role="heading" aria-level="1">{{errorTitle || '这次没抽到'}}</view>

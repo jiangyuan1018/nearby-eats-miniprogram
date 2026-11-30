@@ -617,3 +617,45 @@ test('主动刷新地标期间修改关键词，较晚的旧结果不能替换�
   assert.deepEqual(page.data.candidates, [])
   assert.equal(searches, 3)
 })
+
+test('定位精度说明跟随当前搜索中心：空结果和恢复原轮使用各自的精度', async t => {
+  let empty = false
+  const { page, calls } = openPage(t, {
+    locate: options => options.success({ ...position, horizontalAccuracy: 1250 }),
+    request(options) {
+      options.success(response(options.url.endsWith('/api/landmarks')
+        ? { landmarks: landmarks.map(place => ({ ...place, horizontalAccuracy: 2000 })) }
+        : { restaurants: empty ? [] : restaurants }))
+    }
+  })
+  switchToReal(page)
+  await page.draw()
+  const note = page.data.accuracyNote
+  assert.match(note, /水平定位精度约 1250 米/)
+  page.next()
+  await browseLandmarks(page)
+  empty = true
+  await page.chooseLandmark(item({ id: landmarks[0].id }))
+  assert.equal(page.data.stage, 'empty')
+  assert.equal(page.data.accuracyNote, '')
+  page.resumeRound()
+  assert.equal(page.data.stage, 'card')
+  assert.equal(page.data.cardIndex, 2)
+  assert.equal(page.data.accuracyNote, note)
+  empty = false
+  page.openLandmarks()
+  await page.chooseLandmark(item({ id: landmarks[1].id }))
+  assert.equal(page.data.accuracyNote, '')
+  page.openLandmarks()
+  empty = true
+  await page.useCurrentLocation()
+  assert.equal(page.data.stage, 'empty')
+  assert.equal(page.data.accuracyNote, note)
+  page.resumeRound()
+  assert.equal(page.data.sourceLandmark.id, landmarks[1].id)
+  assert.equal(page.data.accuracyNote, '')
+  page.switchMode(item({ mode: 'demo' }))
+  await page.draw()
+  assert.equal(page.data.accuracyNote, '')
+  assert.equal(calls.locations.length, 2)
+})
