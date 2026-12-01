@@ -528,3 +528,22 @@ button::after { border: none; }
 @media (prefers-reduced-motion: reduce) {
   .reveal, .mark-loading .mini-plate { animation: none; }
 }
+
+.notebook {
+  margin-top: 22rpx;
+  padding: 0 22rpx 0 28rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  border: 1px solid #d6cdbd;
+  border-radius: 18rpx;
+  background: #fffaf1;
+}
+.notebook-link { flex: 1; min-width: 0; padding: 20rpx 0; }
+.notebook-title { color: #3b3129; font-size: 31rpx; font-weight: 650; }
+.notebook-caption { margin-top: 4rpx; color: #6b6053; font-size: 25rpx; }
+.notebook-add {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 44px; padding: 0 20rpx; border-radius: 12rpx;
+  font-size: 28rpx; color: #853a29; font-weight: 650; background: #f7e8d9;
+}

@@ -1,0 +1,72 @@
+<view class="screen journal">
+  <view wx:if="{{readError}}" class="ticket panel">
+    <view class="state-title" aria-role="heading" aria-level="1">暂时看不到饭记</view>
+    <view aria-live="polite" class="body-copy">{{readError}}</view>
+    <button class="btn btn-primary submit" hover-class="pressed" bindtap="reload">重新读取</button>
+  </view>
+
+  <view wx:elif="{{form}}" class="ticket panel">
+    <view class="state-title" aria-role="heading" aria-level="1">{{form === 'edit' ? '编辑这顿饭' : '记一顿'}}</view>
+    <label for="meal-name" class="field-title">店名</label>
+    <input id="meal-name" class="input" maxlength="120" value="{{draft.name}}" placeholder="输入吃过的店名"
+      aria-label="店名" bindinput="editField" data-field="name" />
+    <view class="field-title">用餐日期</view>
+    <picker mode="date" start="0001-01-01" end="{{today}}" value="{{draft.date}}"
+      aria-label="选择用餐日期，当前为{{draft.date}}" data-field="date" bindchange="editField">
+      <view class="date-field">{{draft.date}}<text class="caret" aria-hidden="true">⌄</text></view>
+    </picker>
+    <label for="meal-note" class="field-title">便签 <text class="muted">选填 · 最多 120 字</text></label>
+    <textarea id="meal-note" class="note-input" auto-height maxlength="120" value="{{draft.note}}"
+      placeholder="这顿吃了什么？" aria-label="便签，选填" data-field="note" bindinput="editField" />
+    <view wx:if="{{formError}}" class="error" aria-live="polite">{{formError}}</view>
+    <button class="btn btn-primary submit" hover-class="pressed" bindtap="save">保存这顿饭</button>
+    <button class="quiet cancel" hover-class="pressed" bindtap="closeForm">取消</button>
+  </view>
+
+  <block wx:elif="{{summary}}">
+    <view class="toolbar">
+      <picker mode="selector" range="{{years}}" value="{{yearIndex}}" bindchange="chooseYear"
+        aria-label="切换年份，当前为{{year}}年">
+        <view class="year">{{year}} 年<text class="caret" aria-hidden="true">⌄</text></view>
+      </picker>
+      <button class="btn btn-primary compose" hover-class="pressed" bindtap="startNew">记一顿</button>
+    </view>
+    <block wx:if="{{summary.meals}}">
+      <view class="ticket panel">
+        <view class="section-title" aria-role="heading" aria-level="1">年度小结</view>
+        <view class="totals">
+          <view><text class="number">{{summary.meals}}</text>顿饭</view>
+          <view><text class="number">{{summary.shops}}</text>家店</view>
+        </view>
+        <view wx:if="{{summary.regulars.length}}" class="regulars">
+          <view class="label">{{summary.regulars.length > 1 ? '并列常去' : '最常去'}} · {{summary.regulars.length > 1 ? '各 ' : ''}}{{summary.topVisits}} 顿</view>
+          <view wx:for="{{summary.regulars}}" wx:key="*this" class="regular">{{item}}</view>
+        </view>
+        <view wx:if="{{firstMeal}}" class="first-meal">这一年的第一笔饭记 · {{firstMeal}}</view>
+        <view class="month-heading">每月记了几顿</view>
+        <view class="months">
+          <view wx:for="{{months}}" wx:key="month" class="month {{item.count ? 'has-meals' : ''}}"
+            aria-label="{{item.month}}月，{{item.count}}顿">
+            <text>{{item.month}}月</text><text class="month-count">{{item.count}}</text>
+          </view>
+        </view>
+      </view>
+      <view class="records-title section-title" aria-role="heading" aria-level="2">每一顿</view>
+      <view wx:for="{{records}}" wx:key="id" class="ticket meal">
+        <view class="label">{{item.date}}</view>
+        <view class="meal-name" aria-role="heading" aria-level="3">{{item.name}}</view>
+        <view wx:if="{{item.note}}" class="meal-note">{{item.note}}</view>
+        <view class="actions">
+          <button class="quiet" hover-class="pressed" aria-label="编辑{{item.name}}的饭记" data-id="{{item.id}}" bindtap="editEntry">编辑</button>
+          <button class="quiet" hover-class="pressed" aria-label="删除{{item.name}}的饭记" data-id="{{item.id}}" bindtap="removeEntry">删除</button>
+        </view>
+        <view wx:if="{{deleteId === item.id && deleteError}}" class="error" aria-live="polite">{{deleteError}}</view>
+      </view>
+      <button wx:if="{{hasMore}}" class="quiet more" bindtap="moreRecords" hover-class="pressed">查看更多记录</button>
+    </block>
+    <view wx:else class="ticket panel empty">
+      <view class="section-title" aria-role="heading" aria-level="1">这一年还没记过饭</view>
+      <view class="body-copy">点「记一顿」写下店名和日期。以前吃过的也可以补记。</view>
+    </view>
+  </block>
+</view>

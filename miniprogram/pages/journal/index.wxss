@@ -1,0 +1,41 @@
+@import "../home/index.wxss";
+
+.journal { padding-top: 28rpx; }
+.panel, .meal { padding: 32rpx; overflow-wrap: anywhere; }
+.toolbar, .totals, .actions, .date-field, .year { display: flex; align-items: center; }
+.toolbar { justify-content: space-between; gap: 16rpx; margin: 0 0 24rpx; }
+.year, .section-title, .meal-name {
+  font-family: "Songti SC", "STSong", serif; font-weight: 750; line-height: 1.35; word-break: break-all;
+}
+.year { min-height: 86rpx; gap: 12rpx; font-size: 48rpx; }
+.caret { font-size: 24rpx; color: #675e50; }
+.compose { width: auto; min-width: 162rpx; min-height: 82rpx; padding: 0 30rpx; }
+.section-title { font-size: 38rpx; }
+.totals { gap: 36rpx; flex-wrap: wrap; margin: 16rpx 0; font-size: 29rpx; color: #62594a; }
+.number { margin-right: 6rpx; font-size: 54rpx; font-weight: 700; color: #973624; }
+.label, .muted { color: #685f50; font-size: 25rpx; line-height: 1.55; }
+.regulars, .first-meal { margin: 12rpx 0; }
+.regular { margin-top: 5rpx; font-size: 30rpx; font-weight: 600; word-break: break-all; }
+.first-meal { font-size: 26rpx; line-height: 1.6; color: #5c5345; word-break: break-all; }
+.month-heading { margin: 22rpx 0 12rpx; padding-top: 20rpx; border-top: 1px dashed #d6cbbb; font-size: 26rpx; font-weight: 600; }
+.months { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8rpx; }
+.month { display: flex; flex-direction: column; text-align: center; padding: 8rpx 2rpx; border-radius: 8rpx; background: #f2eee6; color: #71695b; font-size: 23rpx; line-height: 1.45; }
+.month-count { font-size: 27rpx; font-weight: 650; }
+.has-meals { background: #f5dfce; color: #843624; }
+@media (max-width: 350px) {
+  .months { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.records-title { margin: 32rpx 6rpx 18rpx; }
+.meal { margin-bottom: 16rpx; }
+.meal-name { margin: 6rpx 0; font-size: 37rpx; }
+.meal-note { margin-top: 8rpx; font-size: 29rpx; line-height: 1.6; white-space: pre-wrap; word-break: break-all; }
+.actions { justify-content: flex-end; gap: 8rpx; margin-bottom: -12rpx; }
+.quiet { min-width: 88rpx; min-height: 76rpx; line-height: 76rpx; color: #62594a; font-size: 26rpx; padding: 0 12rpx; }
+.field-title { display: block; margin: 24rpx 0 8rpx; font-size: 28rpx; font-weight: 600; }
+.muted { margin-left: 8rpx; font-weight: 400; }
+.date-field { box-sizing: border-box; min-height: 84rpx; justify-content: space-between; border: 1px solid #bcaf9b; border-radius: 12rpx; padding: 0 18rpx; }
+.note-input { box-sizing: border-box; width: 100%; min-height: 90rpx; border-radius: 12rpx; background: #f5f0e7; padding: 18rpx 20rpx; font-size: 28rpx; line-height: 1.55; }
+.submit { margin-top: 24rpx; }
+.cancel { margin: 6rpx auto -12rpx; }
+.more { margin: 4rpx auto 0; }
+.error { margin-top: 14rpx; color: #963225; font-size: 26rpx; line-height: 1.5; }

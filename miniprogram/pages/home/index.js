@@ -223,6 +223,18 @@ Page({
     if (this.pendingCenter) return this.loadRound(this.pendingCenter)
   },
 
+  recordCurrentMeal() {
+    const { mode, stage, current } = this.data
+    if (mode !== 'real' || stage !== 'card' || !current) return
+    wx.navigateTo({
+      url: '/pages/journal/index?compose=1',
+      success: result => {
+        result?.eventChannel?.emit?.('mealPlace', { name: current.name })
+      },
+      fail: () => wx.showToast({ title: '饭记没能打开，请再试一次', icon: 'none' })
+    })
+  },
+
   openMap() {
     if (this.data.stage !== 'card') return
     if (this.data.mode === 'demo') {
