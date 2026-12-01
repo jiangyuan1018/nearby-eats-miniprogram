@@ -154,3 +154,48 @@ test('手机连回环地址或请求被域名校验拦截时能找到正确的�
   assert.equal(saved, 'http://192.168.1.25:3000')
   assert.equal(page.data.connected, true)
 })
+
+test('换 Wi-Fi 后能试用新预览包预填的电脑地址，检测成功前继续用旧地址', async t => {
+  const config = require('../miniprogram/config')
+  const defaultBase = config.apiBase
+  const previous = 'http://192.168.1.9:3000'
+  const updated = 'http://192.168.2.8:3000'
+  config.apiBase = updated
+  t.after(() => { config.apiBase = defaultBase })
+  let saved = previous
+  const requests = []
+  const page = openSettings(t, {
+    getStorageSync: () => saved,
+    setStorageSync: (_, value) => { saved = value },
+    request: options => requests.push(options)
+  })
+  assert.equal(page.data.address, previous)
+  assert.equal(page.data.prefilledAddress, updated)
+  assert.equal(requests.length, 0)
+
+  const fail = page.checkPrefilledAddress()
+  page.checkPrefilledAddress()
+  assert.deepEqual(requests.map(r => r.url), [updated + '/api/status'])
+  requests[0].fail({ errMsg: 'request:fail timeout' })
+  await fail
+  assert.equal(saved, previous)
+  assert.equal(page.data.activeAddress, previous)
+
+  const retry = page.checkPrefilledAddress()
+  requests[1].success({ statusCode: 200, data: { service: 'nearby-meals', keyConfigured: true } })
+  await retry
+  assert.equal(saved, updated)
+  assert.equal(page.data.activeAddress, updated)
+  assert.equal(page.data.connected, true)
+  page.checkPrefilledAddress()
+  assert.equal(requests.length, 2)
+})
+
+test('公共源码的默认回环地址不会作为手机预填地址发起检测', t => {
+  const page = openSettings(t, {
+    getStorageSync: () => 'http://192.168.1.5:3000',
+    request: () => assert.fail('手机不应探测项目的回环地址')
+  })
+  assert.equal(page.data.prefilledAddress, '')
+  page.checkPrefilledAddress()
+})

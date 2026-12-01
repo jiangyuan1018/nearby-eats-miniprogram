@@ -1,12 +1,14 @@
 <view class="screen">
   <view class="ticket">
     <view class="form-main">
-      <view class="state-title">连接地图服务</view>
-      <view class="body-copy">用手机预览时，在同一 Wi-Fi 下的电脑上运行 <text class="command" user-select>npm run phone</text>，在这里填入终端显示的手机地址。</view>
+      <view class="state-title" aria-role="heading" aria-level="1">连接地图服务</view>
+      <view class="body-copy">用手机预览时，在同一 Wi-Fi 下的电脑上运行 <text class="command" user-select>npm run phone</text>，在这里填入终端显示的电脑地址。</view>
       <view class="field">
         <label for="service-address" class="field-label">电脑服务地址</label>
         <input id="service-address" class="input" value="{{address}}" placeholder="http://192.168.1.23:3000" aria-label="电脑服务地址" maxlength="64" confirm-type="done" bindinput="editAddress" bindconfirm="checkAndSave"/>
         <view class="current-address">当前使用 {{activeAddress}}</view>
+        <button wx:if="{{prefilledAddress && prefilledAddress !== activeAddress}}" class="text-action prefill-action"
+          disabled="{{checking}}" bindtap="checkPrefilledAddress">检测预填地址 {{prefilledAddress}}</button>
       </view>
     </view>
     <view class="tear-line" aria-hidden="true"></view>

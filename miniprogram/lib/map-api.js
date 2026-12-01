@@ -1,4 +1,4 @@
-const { currentAddress } = require('./connection')
+const { currentAddress, isLoopbackAddress } = require('./connection')
 
 async function request(path, data, apiBase = currentAddress()) {
   let response
@@ -19,7 +19,7 @@ async function request(path, data, apiBase = currentAddress()) {
       throw new Error('请求被微信的域名校验拦截。电脑模拟器请检查「详情 → 本地设置」中的域名校验。手机端请填写同一网段内电脑的局域网地址。')
     }
     const message = /timeout/i.test(reason) ? '连接本地服务超时。' : '连不上本地服务。'
-    const advice = /^http:\/\/(?:localhost(?=[:/]|$)|127\.)/i.test(apiBase)
+    const advice = isLoopbackAddress(apiBase)
       ? '电脑模拟器请确认 npm start 已启动。这个地址在手机上指向手机本身，请在「连接设置」填入 npm run phone 显示的电脑地址。'
       : '请确认电脑后端已启动、地址正确，并让手机和电脑连接同一 Wi-Fi。'
     throw new Error(message + advice)

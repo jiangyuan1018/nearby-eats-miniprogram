@@ -119,6 +119,22 @@ test('分店地标中的咖啡和甜品词不影响正餐判断，饮品主店�
   assert.deepEqual(body.restaurants.map(place => place.name), rows.slice(0, 2).map(place => place.title))
 })
 
+test('西餐和自助餐分类下的咖啡西餐厅可以抽到，纯咖啡及甜点仍过滤', async t => {
+  // 名称见酒店官方餐饮介绍。分类按腾讯分类表构造，均为本地测试数据。
+  const western = { category: '美食:西餐', category_code: 102400 }
+  const buffet = { category: '美食:自助餐', category_code: 102500 }
+  const rows = [
+    poi({ id: 'western', title: '瓯咖啡西餐厅', ...western }),
+    poi({ id: 'buffet', title: '蓉咖啡西餐厅', ...buffet }),
+    poi({ id: 'coffee', title: '小街咖啡', ...western }),
+    poi({ id: 'dessert', title: '甜品咖啡西餐厅', ...buffet }),
+    poi({ id: 'cafe', title: '小街咖啡西餐厅', category: '娱乐休闲:咖啡厅', category_code: 161300 })
+  ]
+  const api = await localProxy(t, () => Response.json({ status: 0, data: rows }))
+  assert.deepEqual((await api.get(nearby)).body.restaurants.map(place => place.id), ['western', 'buffet'])
+  assert.equal(api.urls.length, 1)
+})
+
 test('两个搜索入口遇到 121 都能指引检查 Key 分配或待日额度恢复', async t => {
   const api = await localProxy(t, () => Response.json({ status: 121, message: 'test-only' }))
   for (const path of [nearby, '/api/landmarks?city=上海&keyword=广场']) {

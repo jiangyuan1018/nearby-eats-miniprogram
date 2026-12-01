@@ -59,6 +59,18 @@ function shuffleRound(places) {
   return deck
 }
 
+function distinguishLandmarks(places) {
+  const counts = new Map()
+  const keys = places.map(({ name, address }) => {
+    const key = JSON.stringify([name, address])
+    counts.set(key, (counts.get(key) || 0) + 1)
+    return key
+  })
+  return places.map((place, i) => place.address && counts.get(keys[i]) > 1
+    ? { ...place, ambiguousAddress: true }
+    : place)
+}
+
 Page({
   data: initialData('demo'),
 
@@ -135,6 +147,7 @@ Page({
       stage: 'loading',
       ...sourceDetails(this.data.mode, center),
       loadingText: '正在找附近的餐馆…',
+      searching: false,
       canResumeRound: this.deck.length > 0,
       locationFailed: false,
       mapError: ''
@@ -303,19 +316,22 @@ Page({
       return
     }
     const version = ++this.version
-    this.setData({ searching: true, candidates: [], landmarkMessage: '', landmarkRequestFailed: false })
+    this.setData({ searching: true, landmarkMessage: '', landmarkRequestFailed: false })
     try {
       const places = this.data.mode === 'demo' ? demo.findLandmarks(city, keyword) : await maps.landmarks(city, keyword)
       if (version !== this.version) return
       this.setData({
-        searching: false, candidates: places,
+        searching: false, candidates: distinguishLandmarks(places),
         landmarkMessage: places.length ? '' : (this.data.mode === 'demo'
           ? '没有匹配的示例地标。试试「上海市」的「人民广场」。'
           : '这个城市没找到匹配地标。试试地铁站全名、附近商场或写字楼。')
       })
     } catch (error) {
       if (version !== this.version) return
-      this.setData({ searching: false, landmarkMessage: error.message, landmarkRequestFailed: true })
+      const landmarkMessage = this.data.candidates.length
+        ? '刷新失败，仍可选择下方已有的地标。' + error.message
+        : error.message
+      this.setData({ searching: false, landmarkMessage, landmarkRequestFailed: true })
     }
   },
 
@@ -326,8 +342,12 @@ Page({
     if (!place) return
     if (this.data.mode === 'demo') return this.loadRound(place)
     const center = preferences.makeLandmark(place, this.data.city)
-    if (center) return this.loadRound(center)
-    this.setData({ landmarkMessage: '这个地标的位置数据不完整，请重新搜索或选择其他候选。' })
+    if (!center) {
+      this.setData({ landmarkMessage: '这个地标的位置数据不完整，请重新搜索或选择其他候选。' })
+      return
+    }
+    if (place.ambiguousAddress) center.ambiguousAddress = true
+    return this.loadRound(center)
   },
 
   drawAtSavedLandmark() {
@@ -341,8 +361,9 @@ Page({
     const { mode, sourceLandmark, stage } = this.data
     if (mode !== 'real' || !sourceLandmark || !['card', 'empty', 'end', 'error'].includes(stage)) return
     try {
-      preferences.saveLandmark(sourceLandmark)
-      this.setData({ savedLandmark: sourceLandmark, preferenceNotice: '常用地标已保存在本机。' })
+      const savedLandmark = preferences.makeLandmark(sourceLandmark, sourceLandmark.city)
+      preferences.saveLandmark(savedLandmark)
+      this.setData({ savedLandmark, preferenceNotice: '常用地标已保存在本机。' })
     } catch {
       this.setData({ preferenceNotice: '常用地标保存失败，请检查本机存储空间后重试。' })
     }

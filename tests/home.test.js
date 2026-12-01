@@ -653,6 +653,49 @@ for (const outcome of ['card', 'empty', 'error']) {
   })
 }
 
+test('仅为同名同址候选补充坐标，改选时保留原地址并查询对应位置', async t => {
+  const shared = { name: '会展中心', address: '会展路1号', longitude: 121.47 }
+  const places = [
+    { ...shared, id: 'south', latitude: 31.23 },
+    { ...shared, id: 'north', latitude: 31.236 },
+    { ...shared, id: 'annex', latitude: 31.235, address: '会展路2号' },
+    { ...shared, id: 'library', latitude: 31.232, name: '图书馆' }
+  ]
+  const { page, calls } = openPage(t, { request(options) {
+    options.success(response(options.url.endsWith('/api/landmarks') ? { landmarks: places } : { restaurants }))
+  } })
+  switchToReal(page)
+  page.openLandmarks()
+  page.inputCity(field('上海'))
+  page.inputKeyword(field('会展'))
+  await page.searchLandmarks()
+  assert.deepEqual(page.data.candidates.filter(place => place.ambiguousAddress).map(place => place.id), ['south', 'north'])
+  let saved
+  global.wx.setStorageSync = (_, value) => { saved = value }
+
+  for (const place of places.slice(0, 2)) {
+    await page.chooseLandmark(item({ id: place.id }))
+    assert.equal(page.data.stage, 'card')
+    assert.equal(page.data.sourceLandmark.address, shared.address)
+    assert.equal(page.data.sourceLandmark.ambiguousAddress, true)
+    assert.deepEqual(nearbyCoords(page.data.sourceLandmark), nearbyCoords(place))
+    assert.deepEqual(calls.requests.at(-1).data, nearbyCoords(place))
+    page.saveLandmark()
+    assert.equal(saved.id, place.id)
+    assert.equal(saved.ambiguousAddress, undefined)
+    page.openLandmarks()
+  }
+  await page.chooseLandmark(item({ id: 'annex' }))
+  assert.equal(page.data.sourceLandmark.ambiguousAddress, undefined)
+  assert.equal(calls.requests.filter(req => req.url.endsWith('/api/landmarks')).length, 1)
+  assert.equal(calls.requests.length, 4)
+  assert.equal(calls.locations.length, 0)
+
+  const template = fs.readFileSync(templatePath, 'utf8')
+  assert.match(template, /wx:if="{{item\.ambiguousAddress}}"[^>]*>纬度 {{item\.latitude}} · 经度 {{item\.longitude}}/)
+  assert.match(template, /wx:if="{{place\.ambiguousAddress}}"[^>]*>纬度 {{place\.latitude}} · 经度 {{place\.longitude}}/)
+})
+
 test('主动刷新地标期间修改关键词，较晚的旧结果不能替换新的候选', async t => {
   let respond, searches = 0
   const replacement = [{ ...landmarks[0], id: 'library', name: '图书馆' }]
@@ -719,4 +762,75 @@ test('定位精度说明跟随当前搜索中心：空结果和恢复原轮使�
   await page.draw()
   assert.equal(page.data.accuracyNote, '')
   assert.equal(calls.locations.length, 2)
+})
+
+test('同一查询刷新失败，保留可选地标和失败原因，选中后继续抽店', async t => {
+  let searches = 0
+  const { page, calls } = openPage(t, { request(options) {
+    if (options.url.endsWith('/api/nearby')) return options.success(response({ restaurants }))
+    if (++searches === 1) return options.success(response({ landmarks }))
+    options.success({ statusCode: 503, data: { error: { message: '地标检索暂不可用。' } } })
+  } })
+  switchToReal(page)
+  await browseLandmarks(page)
+  const original = page.data.candidates
+  await page.searchLandmarks()
+  assert.deepEqual(page.data.candidates, original)
+  assert.equal(page.data.searching, false)
+  assert.equal(page.data.landmarkRequestFailed, true)
+  assert.match(page.data.landmarkMessage, /仍可选择/)
+  assert.match(page.data.landmarkMessage, /地标检索暂不可用/)
+  await page.chooseLandmark(item({ id: landmarks[1].id }))
+  assert.equal(page.data.stage, 'card')
+  assert.deepEqual(calls.requests.map(options => new URL(options.url).pathname), ['/api/landmarks', '/api/landmarks', '/api/nearby'])
+  assert.deepEqual(calls.requests[2].data, nearbyCoords(landmarks[1]))
+})
+
+for (const lateFailure of [false, true]) {
+  test('刷新中选择原地标，迟到的' + (lateFailure ? '错误' : '结果') + '不影响这轮抽店', async t => {
+    let searches = 0, finishRefresh
+    const { page, calls } = openPage(t, { request(options) {
+      if (options.url.endsWith('/api/nearby')) return options.success(response({ restaurants }))
+      if (++searches === 1) return options.success(response({ landmarks }))
+      finishRefresh = () => lateFailure
+        ? options.fail({ errMsg: 'request:fail timeout' })
+        : options.success(response({ landmarks: [] }))
+    } })
+    switchToReal(page)
+    await browseLandmarks(page)
+    const original = page.data.candidates
+    const pending = page.searchLandmarks()
+    assert.equal(page.data.searching, true)
+    assert.deepEqual(page.data.candidates, original)
+    const draw = page.chooseLandmark(item({ id: landmarks[0].id }))
+    assert.equal(page.data.stage, 'loading')
+    assert.equal(page.data.searching, false)
+    await draw
+    const first = page.data.current
+    finishRefresh()
+    await pending
+    assert.equal(page.data.stage, 'card')
+    assert.equal(page.data.current, first)
+    assert.deepEqual(page.data.candidates, original)
+    assert.equal(page.data.landmarkRequestFailed, false)
+    assert.equal(page.data.landmarkMessage, '')
+    assert.equal(calls.requests.length, 3)
+  })
+}
+
+test('同一查询成功刷新为空后移除旧候选，不能再点旧地标抽店', async t => {
+  let searches = 0
+  const { page, calls } = openPage(t, { request(options) {
+    options.success(response({ landmarks: ++searches === 1 ? landmarks : [] }))
+  } })
+  switchToReal(page)
+  await browseLandmarks(page)
+  await page.searchLandmarks()
+  assert.equal(page.data.searching, false)
+  assert.equal(page.data.landmarkRequestFailed, false)
+  assert.deepEqual(page.data.candidates, [])
+  assert.match(page.data.landmarkMessage, /没找到/)
+  await page.chooseLandmark(item({ id: landmarks[0].id }))
+  assert.equal(page.data.stage, 'landmarks')
+  assert.equal(calls.requests.length, 2)
 })

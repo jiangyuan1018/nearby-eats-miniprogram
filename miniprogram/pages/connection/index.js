@@ -1,13 +1,16 @@
-const { currentAddress, localAddress, saveAddress } = require('../../lib/connection')
+const { currentAddress, isLoopbackAddress, localAddress, saveAddress } = require('../../lib/connection')
+const { apiBase } = require('../../config')
 const { checkConnection } = require('../../lib/map-api')
 
 Page({
-  data: { address: '', activeAddress: '', checking: false, message: '', connected: false },
+  data: { address: '', activeAddress: '', prefilledAddress: '', checking: false, message: '', connected: false },
 
   onLoad() {
     this.version = 0
     const address = currentAddress()
-    this.setData({ address, activeAddress: address })
+    const base = localAddress(apiBase)
+    const prefilledAddress = base && !isLoopbackAddress(base) ? base : ''
+    this.setData({ address, activeAddress: address, prefilledAddress })
   },
 
   onUnload() {
@@ -18,6 +21,13 @@ Page({
     if (event.detail.value === this.data.address) return
     this.version++
     this.setData({ address: event.detail.value, checking: false, message: '', connected: false })
+  },
+
+  checkPrefilledAddress() {
+    const { prefilledAddress, activeAddress, checking } = this.data
+    if (!prefilledAddress || prefilledAddress === activeAddress || checking) return
+    this.setData({ address: prefilledAddress })
+    return this.checkAndSave()
   },
 
   async checkAndSave() {

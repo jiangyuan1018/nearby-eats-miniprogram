@@ -100,7 +100,10 @@ function normalizeRestaurant(poi) {
   const meal = Number.isInteger(code) && code > 0 ? mealCode : categories.some(category => mealCategories.has(category))
   if (!categories.length || !meal) return null
   const nameWithoutLocation = place.name.replace(branchLocation, '').trim() || place.name
-  if (drinkOrDessert.test(nameWithoutLocation) || drinkOrDessert.test(poi.category)) return null
+  // 酒店的“咖啡西餐厅”可供应正餐。类别吻合时只略去这个店名后缀，其他饮品甜点词照常筛选。
+  const westernOrBuffet = categories.includes('西餐') || categories.includes('自助餐')
+  const nameToCheck = westernOrBuffet ? nameWithoutLocation.replace(/咖啡西餐厅$/, '') : nameWithoutLocation
+  if (drinkOrDessert.test(nameToCheck) || drinkOrDessert.test(poi.category)) return null
   return { ...place, category: categories[categories.length - 1], distance: Math.round(poi._distance) }
 }
 

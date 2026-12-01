@@ -32,7 +32,7 @@
 2. 要搜索真实餐馆，让手机和电脑连同一 Wi-Fi。在电脑项目目录运行 `npm run phone` 并保持运行。终端会显示电脑的局域网地址，例如 `http://192.168.1.23:3000`。
 3. 在手机小程序点 **真实模式 → 连接设置**，填入终端实际显示的地址，点 **检测并使用 → 返回抽店**。选个地标，抽中后点「就吃这家」打开微信地图。
 
-**在 Mac 上用命令生成预览码**也是可选的。将自己的 AppID 填入项目根目录 `project.private.config.json` 的顶层 `appid` 字段，保留已有字段。文件不存在时可写 `{"appid":"你的 AppID"}`。启动 `npm run phone` 后，在同一目录另开终端运行 `npm run preview`。成功后打开「下载 → 附近吃啥预览」里的 PNG 扫码。检测到唯一可用的局域网地址时预览包会预填，手机已保存的地址优先。[微信命令行预览](https://developers.weixin.qq.com/miniprogram/dev/devtools/cli.html)
+**在 Mac 上用命令生成预览码**也是可选的。将自己的 AppID 填入项目根目录 `project.private.config.json` 的顶层 `appid` 字段，保留已有字段。文件不存在时可写 `{"appid":"你的 AppID"}`。启动 `npm run phone` 后，在同一目录另开终端运行 `npm run preview`。成功后打开「下载 → 附近吃啥预览」里的 PNG 扫码。检测到唯一可用的局域网地址时预览包会预填，手机已保存的地址优先。换网后若预填地址已更新，可在「连接设置」点「检测预填地址」，连接成功后就能换到新地址。[微信命令行预览](https://developers.weixin.qq.com/miniprogram/dev/devtools/cli.html)
 
 | 遇到什么 | 怎么继续 |
 | --- | --- |

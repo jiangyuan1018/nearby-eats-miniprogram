@@ -3,6 +3,7 @@
     <view class="info-label">{{isSaved ? '常用地标' : '本轮所选地标'}}</view>
     <view class="candidate-name">{{place.name}}</view>
     <view class="candidate-address">{{place.city}} · {{place.address || ('纬度 ' + place.latitude + ' · 经度 ' + place.longitude)}}</view>
+    <view wx:if="{{place.ambiguousAddress}}" class="candidate-address">纬度 {{place.latitude}} · 经度 {{place.longitude}}</view>
     <view class="preference-actions">
       <button wx:if="{{home}}" class="preference-button" hover-class="pressed" bindtap="drawAtSavedLandmark">在这里抽一家</button>
       <button wx:if="{{isSaved}}" class="preference-link" hover-class="pressed" bindtap="clearSavedLandmark">清除常用地标</button>
@@ -156,6 +157,7 @@
           <view class="candidate-copy">
             <view class="candidate-name">{{item.name}}</view>
             <view class="candidate-address">{{item.address || ('纬度 ' + item.latitude + ' · 经度 ' + item.longitude)}}</view>
+            <view wx:if="{{item.ambiguousAddress}}" class="candidate-address">纬度 {{item.latitude}} · 经度 {{item.longitude}}</view>
           </view>
           <view class="chevron" aria-hidden="true"></view>
         </button>

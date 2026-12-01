@@ -18,6 +18,10 @@ function localAddress(input) {
   return 'http://' + host + (port ? ':' + port : '')
 }
 
+function isLoopbackAddress(address) {
+  return /^http:\/\/(?:localhost(?=[:/]|$)|127\.)/i.test(address)
+}
+
 function currentAddress() {
   try {
     return localAddress(wx.getStorageSync(storageKey)) || apiBase
@@ -30,4 +34,4 @@ function saveAddress(address) {
   wx.setStorageSync(storageKey, address)
 }
 
-module.exports = { currentAddress, localAddress, saveAddress }
+module.exports = { currentAddress, isLoopbackAddress, localAddress, saveAddress }
