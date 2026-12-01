@@ -28,15 +28,16 @@
 
 ## 3. 在自己的手机上体验
 
-1. 用有该 AppID 开发权限的微信登录**微信开发者工具**。在工具中选自己的 AppID，点顶部「预览」，用微信扫码即可看演示。小程序测试号也支持真机预览。[微信测试号说明](https://developers.weixin.qq.com/miniprogram/dev/devtools/sandbox.html)
-2. 要搜索真实餐馆，让手机和电脑连同一 Wi-Fi。在电脑项目目录运行 `npm run phone` 并保持运行。终端会显示电脑的局域网地址，例如 `http://192.168.1.23:3000`。
-3. 在手机小程序点 **真实模式 → 连接设置**，填入终端实际显示的地址，点 **检测并使用 → 返回抽店**。选个地标，抽中后点「就吃这家」打开微信地图。
-
-**在 Mac 上用命令生成预览码**也是可选的。将自己的 AppID 填入项目根目录 `project.private.config.json` 的顶层 `appid` 字段，保留已有字段。文件不存在时可写 `{"appid":"你的 AppID"}`。启动 `npm run phone` 后，在同一目录另开终端运行 `npm run preview`。成功后打开「下载 → 附近吃啥预览」里的 PNG 扫码。检测到唯一可用的局域网地址时预览包会预填，手机已保存的地址优先。换网后若预填地址已更新，可在「连接设置」点「检测预填地址」，连接成功后就能换到新地址。[微信命令行预览](https://developers.weixin.qq.com/miniprogram/dev/devtools/cli.html)
+1. 源码项目默认用于电脑演示。在 Mac 上预览到手机，先把有开发权限的小程序或测试号 AppID 填入源码根目录 `project.private.config.json` 的顶层 `appid` 字段，保留已有字段。文件不存在时可写 `{"appid":"你的 AppID"}`。[微信测试号说明](https://developers.weixin.qq.com/miniprogram/dev/devtools/sandbox.html)
+2. 只看演示可直接到第 3 步。想搜真实餐馆，让手机和电脑连同一 Wi-Fi，在源码目录运行 `npm run phone` 并保持运行，记下终端显示的局域网地址。
+3. 在源码目录另开终端运行 `npm run preview`。成功后按终端打印的路径打开 PNG，用微信扫码。该命令也会生成本机专用项目，将私有配置里的 AppID 写入其 `project.config.json` 顶层。要在开发者工具里预览，点「导入」，在目录选择框按 **⌘⇧G**，输入 `~/Library/Application Support/附近吃啥/私人预览项目`，打开后点顶部「预览」扫码。[微信命令行预览](https://developers.weixin.qq.com/miniprogram/dev/devtools/cli.html)
+4. 手机上看演示，直接点「帮我抽一家」。搜索真实餐馆时，点 **真实模式 → 连接设置**，核对或填入第 2 步的地址，点 **检测并使用 → 返回抽店**，再选地标。预览包检测到唯一可用的局域网地址时会预填。手机已保存旧地址时，可点「检测预填地址」切换。
 
 | 遇到什么 | 怎么继续 |
 | --- | --- |
-| 预览提示 `INVALID_LOGIN / access_token expired` | 在电脑的**微信开发者工具**选「切换账号」，本人微信扫码后再运行预览。若命令超时，按终端提示导入专用预览目录，并在工具提示时选「信任并运行」。 |
+| 在源码窗口点「预览」提示 `41002`、`appid missing` 或 `appid undefined` | 按第 1、3 步生成并打开本机的「私人预览项目」，再点「预览」。 |
+| 预览明确提示 `INVALID_LOGIN` | 在电脑的**微信开发者工具**选「切换账号」，用有开发权限的微信扫码登录后再运行预览。 |
+| 预览命令超时 | 按第 3 步在开发者工具打开专用项目，如有提示请选择「信任并运行」，再点「预览」。 |
 | 手机连不上电脑 | 确认 `npm run phone` 仍在运行，手机填的是电脑的局域网 IP。换 Wi-Fi 后重启服务并更新手机地址。再检查同一网段能否互访、微信本地网络权限和电脑防火墙。多网卡可在 `server/.env` 将 `HOST` 指定为当前 Wi-Fi 的局域网 IPv4。[微信局域网通信](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/mDNS.html) |
 | 返回腾讯错误 121 | 检查该 Key 的地点搜索配额。当天额度已用完可次日重试。 |
 | 搜到空结果或中途断网 | 可换地标或重试。已有餐馆时可回看上家或最后一家。保留当前页面时，断网也可换完本轮。新搜索需要连上电脑，微信地图底图和导航取决于手机网络。 |

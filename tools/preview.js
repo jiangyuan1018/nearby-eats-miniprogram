@@ -6,6 +6,7 @@ const { phoneHostCandidates } = require('../server')
 
 const defaultCli = '/Applications/wechatwebdevtools.app/Contents/MacOS/cli'
 const qrName = '附近吃啥-开发预览.png'
+const missingAppId = /(?:\b(?:errcode|err_code|error\s*code|code)\b|错误码|\[error\])["']?\s*[:=：]?\s*["']?41002\b|\bappid\s+(?:is\s+)?missing\b/i
 
 function readConfig(filename, optional = false) {
   try {
@@ -26,6 +27,9 @@ function cliFailure(result, diagnostic, project) {
   if (/INVALID_LOGIN|access_token expired|未登录|请先登录/i.test(diagnostic)) {
     return '微信预览服务未接受当前登录凭证。请在开发者工具「微信开发者工具 → 切换账号」用本人微信扫码登录，确认有该 AppID 的开发权限后再运行 npm run preview。'
   }
+  if (missingAppId.test(diagnostic)) {
+    return '微信预览服务未收到 AppID。请用开发者工具打开下方的专用预览项目，确认项目根目录 project.config.json 的顶层 appid 是本人的小程序 AppID。需要更正时，修改源码项目的 project.private.config.json，再运行 npm run preview。\n' + project
+  }
   if (/invalid appid|无效.{0,4}appid|无.{0,5}开发权限|非.{0,5}开发者|not a developer|40013/i.test(diagnostic)) {
     return '微信未接受此 AppID 或当前账号的权限。请核对本机 project.private.config.json 的 appid，并用有开发权限的微信登录后重试。'
   }
@@ -42,6 +46,24 @@ function isPng(bytes) {
     bytes.readUInt32BE(8) === 13 && bytes.toString('ascii', 12, 16) === 'IHDR' &&
     bytes.readUInt32BE(16) > 0 && bytes.readUInt32BE(20) > 0 &&
     bytes.subarray(-8, -4).toString('ascii') === 'IEND'
+}
+
+function previewPng(file) {
+  const bytes = fs.existsSync(file) && fs.readFileSync(file)
+  if (bytes && isPng(bytes)) return file
+  // 微信开发者工具的 image 输出也可能是 JPEG，与 --qr-output 的文件扩展名无关。
+  if (!bytes || bytes.length < 4 || bytes.readUInt16BE(0) !== 0xffd8 ||
+      bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) {
+    throw new Error('微信 CLI 未返回有效的 PNG 或 JPEG 预览图，请重新运行预览。')
+  }
+  const output = path.join(path.dirname(file), 'converted.png')
+  const result = spawnSync('/usr/bin/sips', ['-s', 'format', 'png', file, '--out', output], {
+    timeout: 15000, stdio: 'ignore'
+  })
+  if (result.status !== 0 || !fs.existsSync(output) || !isPng(fs.readFileSync(output))) {
+    throw new Error('微信返回的 JPEG 未能转换为 PNG。可在微信开发者工具的私人预览项目中点「预览」扫码。')
+  }
+  return output
 }
 
 async function setPreviewAddress(project, interfaces, fetchStatus) {
@@ -118,7 +140,7 @@ async function preview({
     fs.cpSync(path.join(projectRoot, 'miniprogram'), path.join(staging, 'miniprogram'), { recursive: true })
     fs.writeFileSync(path.join(staging, 'project.config.json'), JSON.stringify({
       appid: appid.trim(), compileType: 'miniprogram', miniprogramRoot: 'miniprogram/',
-      projectname: config.projectname || '附近吃啥', setting: config.setting || {}
+      projectname: (config.projectname || '附近吃啥') + '（手机预览）', setting: config.setting || {}
     }))
     await setPreviewAddress(staging, interfaces, fetchStatus)
     // 先备好完整新包，再只替换专用目录中的两项生成物，保留 IDE 状态和其他文件。
@@ -139,15 +161,13 @@ async function preview({
       'preview', '--project', project, '--qr-format', 'image', '--qr-output', pending
     ], { encoding: 'utf8', timeout, maxBuffer: 2 * 1024 * 1024 })
     const diagnostic = (result.stderr || '') + '\n' + (result.stdout || '')
-    // 此工具有时会输出 [error] 却以状态 0 退出。原始输出可能含二维码，不转发。
-    if (result.error || result.status !== 0 || /\[error\]|INVALID_LOGIN|✖/i.test(diagnostic)) {
+    // 此工具有时报告微信接口错误却以状态 0 退出。原始输出可能含账号信息和二维码。
+    if (result.error || result.status !== 0 || /\[error\]|INVALID_LOGIN|✖/i.test(diagnostic) || missingAppId.test(diagnostic)) {
       throw new Error(cliFailure(result, diagnostic, project))
     }
-    if (!fs.existsSync(pending) || !isPng(fs.readFileSync(pending))) {
-      throw new Error('微信 CLI 未返回有效的 PNG 预览码。请在开发者工具确认登录、AppID 和预览权限，再重试。')
-    }
-    fs.chmodSync(pending, 0o600)
-    fs.renameSync(pending, outputFile)
+    const image = previewPng(pending)
+    fs.chmodSync(image, 0o600)
+    fs.renameSync(image, outputFile)
     return outputFile
   } finally {
     try {

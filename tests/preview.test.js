@@ -37,6 +37,7 @@ assert.equal(fs.existsSync(path.join(project, 'server')), false)
 assert.equal(fs.existsSync(path.join(project, '.env')), false)
 const cfg = JSON.parse(fs.readFileSync(path.join(project, 'project.config.json')))
 assert.equal(cfg.appid, '${appid}')
+assert.equal(cfg.projectname, '测试（手机预览）')
 assert.deepEqual(cfg.setting, { es6: true })
 assert.equal(fs.readFileSync(path.join(project, 'miniprogram/app.js'), 'utf8'), 'App({})')
 const png = Buffer.from('${png.toString('base64')}', 'base64')
@@ -46,7 +47,7 @@ ${behavior}
 }
 
 test('npm run preview 使用私有 AppID 打包独立客户端，生成新 PNG 并清理临时二维码', t => {
-  const f = fixture(t, "fs.writeFileSync(pending, png); console.log('unshared-qr-output')")
+  const f = fixture(t, "fs.writeFileSync(pending, png); console.log('TOTAL 41002 bytes\\nunshared-qr-output')")
   // 在测试仓库里用原样的入口和 npm script 执行，下载目录映射到本次临时目录。
   fs.mkdirSync(path.join(f.projectRoot, 'tools'))
   fs.copyFileSync(require.resolve('../tools/preview'), path.join(f.projectRoot, 'tools', 'preview.js'))
@@ -66,9 +67,28 @@ test('npm run preview 使用私有 AppID 打包独立客户端，生成新 PNG �
   assert.deepEqual(fs.readdirSync(f.outputDir), [path.basename(file)])
 })
 
+test('Mac 微信 CLI 用 png 文件名写出 JPEG 时，生成尺寸一致的真实 PNG', { skip: process.platform !== 'darwin' }, async t => {
+  const f = fixture(t, `
+const result = require('node:child_process').spawnSync('/usr/bin/sips', [
+  '-s', 'format', 'jpeg', path.join(__dirname, 'sample.png'), '--out', pending
+])
+assert.equal(result.status, 0)
+assert.equal(fs.readFileSync(pending).readUInt16BE(0), 0xffd8)
+`)
+  fs.writeFileSync(path.join(f.base, 'sample.png'), png)
+  const file = await preview(f)
+  const bytes = fs.readFileSync(file)
+  assert.equal(path.basename(file), '附近吃啥-开发预览.png')
+  assert.deepEqual(bytes.subarray(0, 8), png.subarray(0, 8))
+  assert.deepEqual(bytes.subarray(16, 24), png.subarray(16, 24))
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+  assert.deepEqual(fs.readdirSync(f.outputDir), [path.basename(file)])
+})
+
 for (const [label, behavior, message] of [
   ['CLI 凭证过期却退出 0', "fs.writeFileSync(pending, png); console.error('[error] code: 10 INVALID_LOGIN,access_token expired')", /本人微信扫码登录/],
   ['无 PNG 产物', "console.log('done')", /有效的 PNG/],
+  ['截断的 JPEG 产物', "fs.writeFileSync(pending, Buffer.from('ffd8ffe00001', 'hex'))", /有效的 PNG 或 JPEG/],
   ['损坏的 PNG 产物', "fs.writeFileSync(pending, 'invalid')", /有效的 PNG/],
   ['普通错误退出', "console.error('[error] code: 75'); process.exit(1)", /错误码 75/]
 ]) {
@@ -88,6 +108,25 @@ test('缺少有效 AppID 时提示本地绑定，且不启动微信 CLI', async 
   await assert.rejects(preview(f), /project\.private\.config\.json.*appid/)
   assert.deepEqual(fs.readdirSync(f.outputDir), [])
 })
+
+for (const [label, diagnostic] of [
+  ['只有错误码', '[error] {"errcode":41002,"openid":"test-openid","session":"test-session"}'],
+  ['错误 JSON 没有错误标记', '{"errcode":41002,"errmsg":"appid missing","openid":"test-openid"}'],
+  ['中文错误码', '预览 Error: 系统错误，错误码：41002'],
+  ['只有文字说明', 'appid missing; session=test-session']
+]) {
+  test('微信未收到 AppID 时提示打开专用项目并检查顶层配置：' + label, async t => {
+    const f = fixture(t, 'fs.writeFileSync(pending, png); console.log(' + JSON.stringify(diagnostic) + ')')
+    await assert.rejects(preview(f), error => {
+      assert.match(error.message, /未收到.*AppID/)
+      assert.ok(error.message.includes(fs.realpathSync(f.project)))
+      assert.match(error.message, /project\.config\.json.*顶层.*appid/i)
+      assert.doesNotMatch(error.message, /test-openid|test-session|扫码登录|凭证过期/)
+      return true
+    })
+    assert.deepEqual(fs.readdirSync(f.outputDir), [])
+  })
+}
 
 const ipv4 = address => ({ address, family: 'IPv4', internal: false })
 const exampleNetwork = () => ({
