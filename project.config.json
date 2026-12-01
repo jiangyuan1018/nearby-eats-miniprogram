@@ -8,6 +8,7 @@
     "postcss": true,
     "minified": true,
     "urlCheck": false,
+    "ignoreUploadUnusedFiles": false,
     "minifyWXML": true
   }
 }
